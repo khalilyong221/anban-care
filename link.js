@@ -6,10 +6,11 @@
     const parent=role==='parent'
     let closed=false,last=Date.now(),version=0,request=0,ready=false,chain=Promise.resolve()
     const waits=new Map()
-    const heartbeat=setInterval(()=>{
-      if(Date.now()-last>20000) return fail('对方长时间未回应，请保持两边页面打开，重新配对。')
+    function check(){
+      if(Date.now()-last>20000) return fail('对方长时间未回应，请保持两边页面打开。')
       send({type:'ping'})
-    },4500)
+    }
+    const heartbeat=setInterval(check,4500)
     function close(){
       if(closed) return
       closed=true
@@ -80,7 +81,7 @@
       }
       fail()
     }
-    return {handle,publish,submit,close}
+    return {handle,publish,submit,check,close}
   }
   window.AnbanLink={create}
 })()

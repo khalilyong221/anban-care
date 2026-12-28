@@ -11,7 +11,7 @@ const scenario=(p,a)=>p.locator('[data-pair="'+a+'"]:visible').first().click()
 const tap=(p,a)=>p.locator('button[data-do="'+a+'"]:visible').first().click()
 const step=(p,s)=>p.locator('#pairing[open][data-step="'+s+'"]').waitFor({timeout:25000})
 const shot=(p,f)=>shots?p.screenshot({path:path.resolve(__dirname,'../../anban-qa/qr-'+f+'.png')}):null
-const waitConnected=p=>p.locator('.bar.paired').waitFor({timeout:22000})
+const waitConnected=p=>p.waitForFunction(()=>window.AnbanPair?.connected,null,{timeout:22000})
 const key='anban.family.v1'
 async function check(p){
  const bad=await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('#top,.bar,.views,.tools,.shell,.screen,dialog[open],.pair-options,.pair-option')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className))
@@ -53,6 +53,7 @@ async function pair(p,c){
    await p.locator('#pair-photo').setInputFiles({name:'family.png',mimeType:'image/png',buffer:source})
  }
  await step(p,'consent')
+ if(quick && process.argv.includes('--once'))await p.locator('#pair-remember').uncheck()
  await shot(p,'consent')
  assert.equal(await c.locator('.paired').count(),0)
  await scenario(p,'agree')
@@ -66,6 +67,7 @@ async function pair(p,c){
  assert.equal(await c.locator('#pair-number').textContent(),await p.locator('#pair-number').textContent())
  await scenario(c,'approve')
  await Promise.all([waitConnected(c),waitConnected(p)])
+ for(const d of [p,c])assert.equal(await d.evaluate(()=>AnbanPair.bound),quick && !process.argv.includes('--once'))
  assert.equal(await p.locator('.panel.child').count(),0)
  assert.equal(await c.locator('.panel.parent').count(),0)
  await check(c);await check(p)
@@ -109,6 +111,7 @@ async function flow(p,c){
  console.log('PASS SOS, call, resolution, reminders, three sharing switches, separate local records')
  await tap(c,'pair')
  await scenario(c,'leave')
+ if(quick && !process.argv.includes('--once'))await scenario(c,'forget')
  await step(p,'ended')
  await scenario(p,'close')
  for(const d of [p,c])assert.equal(await d.locator('.paired').count(),0)

@@ -12,6 +12,7 @@ let view = ['child','parent'].includes(getView()) ? getView() : small.matches?'p
 let status=lan?'connecting':'local', canSave=true, toastTimer, detail, speech, large=false
 const tabs={parent:'home',child:'home'}
 const roles={parent:'父母端',child:'子女端'}
+const waiting=()=>pair.bound && !pair.connected
 function saved(){
   if(lan || pair.role==='child' || !canSave) return
   try{
@@ -90,7 +91,8 @@ function send(action,message,stillPaired){
       if(action.type==='TICK' && next.log[0].id!==s.log[0].id && next.log[0].icon==='AlarmClock') toast(next.log[0].text)
       update(next)
       save()
-      if(message) toast(message)
+      if(waiting() && ['SAFE','REPLY','CALL','ALERT','TRAVEL'].includes(action.type))toast('子女端未连接，当前记录将在连上后同步')
+      else if(message) toast(message)
       return true
     } else if(action.type!=='TICK' && action.type!=='READ'){
       update(current)
@@ -115,7 +117,8 @@ const unread=()=>s.log.some(e=>e.id>s.read && isVisible(e))
 function header(){
   const modes=pair.role?[pair.role]:small.matches?['parent','child']:['both','parent','child']
   let choices=modes.map(k=>btn('view:'+k,(k==='both'?icon('Columns2',17):'')+(roles[k]||'双端同屏')+indicator(k),'','',`aria-pressed="${view===k}"`)).join('')
-  const pairing=btn('pair',icon(pair.role?'Link2':'QrCode',19)+'<span>'+(pair.role?'已配对':lan?'房间码':'配对')+'</span>','pair-trigger',pair.role?'已配对，管理连接':lan?'分享局域网房间':'扫码配对')
+  const label=pair.bound?(pair.connected?'已连接':'已绑定'):pair.role?'已配对':lan?'房间码':'配对'
+  const pairing=btn('pair',icon(pair.role?'Link2':'QrCode',19)+'<span>'+label+'</span>','pair-trigger'+(waiting()?' idle':''),pair.role?label+'，管理连接':lan?'分享局域网房间':'扫码配对')
   $('#top').innerHTML=`<div class="bar ${pair.role?'paired':''}">
     <div class="brand"><img alt="" width="38" height="38" src="assets/mark.svg">安伴<span>家庭照护</span></div>
     <nav class="views" aria-label="选择体验视角">${choices}</nav>
@@ -136,18 +139,25 @@ const navs={
 }
 function panel(role){
   const p=role==='parent', tab=tabs[role]
+  const suspended=waiting() && !p
   const nav=navs[role].map(([key,ic,label])=>btn('tab:'+key,icon(ic,p?25:22)+label+
     ((key==='feed'&&unread()||p&&key==='plan'&&needsAttention())?'<i class="unread"></i>':''),'','',`aria-pressed="${tab===key}"`)).join('')
-  const body=s.call?calling(role):s.alert && tab==='home'?alertView(role):
+  const body=suspended?`<div class="await-family" role="status">
+      <div class="family-portraits">${avatar()}${icon('Link2',26)}${avatar('child')}</div>
+      <h2>已绑定父母手机</h2>
+      <b>${pair.status}</b>
+      <p>请让父母也打开安伴。连接后，这里会显示最新的家庭动态。</p>
+      ${btn('pair','管理连接','action secondary')}</div>`:s.call?calling(role):s.alert && tab==='home'?alertView(role):
     tab==='home'?(p?parentHome():childHome()):page(role,tab)
   return `<section data-role="${role}" aria-label="${roles[role]}" class="panel ${role} ${p&&large?'large':''}">
     <div class="caption"><h1>${icon(p?'UserRound':'HeartHandshake',20)}${roles[role]}</h1>
       <span>${p?'妈妈 · 林秀兰':'女儿 · 陈悦'}</span>
       ${!small.matches&&!pair.role?btn('view:'+(view==='both'?role:'both'),icon(view==='both'?'Maximize2':'Columns2',16),'expand',view==='both'?'单独查看'+roles[role]:'双端同屏'):''}</div>
     <div class="shell">
-      ${s.alert && (tab!=='home' || s.call)?btn('return-alert',icon('Siren')+(s.call?'结束通话，查看求助':'求助处理中 · 查看进展'),'urgent-bar'):''}
+      ${waiting() && p?btn('pair',icon('WifiOff',19)+'子女端未连接 · '+pair.status+chevron,'binding-banner'):''}
+      ${!suspended && s.alert && (tab!=='home' || s.call)?btn('return-alert',icon('Siren')+(s.call?'结束通话，查看求助':'求助处理中 · 查看进展'),'urgent-bar'):''}
       <div class="screen" tabindex="-1">${body}</div>
-      ${!s.call?`<nav aria-label="${roles[role]}导航" class="dock">${nav}</nav>`:''}
+      ${!s.call && !suspended?`<nav aria-label="${roles[role]}导航" class="dock">${nav}</nav>`:''}
     </div></section>`
 }
 function render(){
@@ -283,7 +293,7 @@ function page(role,tab){
     ${heading('分享给女儿')}
     <div class="surface switches">${Object.entries(M.fields).map(([k,label])=>btn('share:'+k,icon(({camera:'Video',location:'MapPin',health:'Watch'})[k],24)+label+`<span class="switch"></span>`,'switch-row','',`role="switch" aria-checked="${s.share[k]}"`)).join('')}</div>
     <p class="hint">可单独关闭每项分享。求助消息仍会送到女儿端。</p>
-    ${btn('pair',icon(pair.role?'Link2':'ScanLine',24)+(pair.role?'已配对 · 管理连接':lan?'分享房间码':'与子女扫码配对'),'action secondary')}
+    ${btn('pair',icon(pair.role?'Link2':'ScanLine',24)+(pair.bound?'家庭绑定 · 管理连接':pair.role?'已配对 · 管理连接':lan?'分享房间码':'与子女扫码配对'),'action secondary')}
     ${heading('使用习惯')}
     <div class="surface">${btn('large',icon('Type',23)+'特大字模式<span class="switch"></span>','switch-row','',`role="switch" aria-checked="${large}"`)}</div>
     ${btn(s.outside?'travel':'trip',icon(s.outside?'House':'Footprints')+(s.outside?'我回家了':'我要出门散步'),'action secondary')}
@@ -321,11 +331,11 @@ function health(role){
 function alertView(role){
   const p=role==='parent', a=s.alert
   const check=a.phase==='check', taken=a.phase==='taken'
-  const title=p?(check?'您还好吗？':taken?'女儿已接手':'已向女儿求助'):
+  const title=p?(check?'您还好吗？':taken?'女儿已接手':waiting()?'求助待同步':'已向女儿求助'):
     (a.kind==='pulse'&&!s.share.health?'手环安全提醒':a.kind==='sos'?'妈妈发来求助':M.labels[a.kind])
   const reason={sos:'父母端 · 一键求助',watch:'手环 · 按键求助',radar:'卫生间雷达 · 疑似跌倒',pulse:(!p&&!s.share.health)?'手环 · 请联系妈妈':'手环 · 心率 126 次/分'}[a.kind]
   const place=a.outside?(p||s.share.location?(s.band.online?'榕荫公园东门 · 示意':'手环离线，位置待更新'):'位置未分享'):(p||s.share.location?'家中':'位置未分享')
-  const msg=p?(check?'如未回应，将自动向女儿求助。':taken?'女儿正在处理，您也可以打给她。':'等待女儿接手，请留意来电。'):
+  const msg=p?(waiting()?'子女端未连接，请直接用电话联系家人。':check?'如未回应，将自动向女儿求助。':taken?'女儿正在处理，您也可以打给她。':'等待女儿接手，请留意来电。'):
     (check?'正在询问妈妈，未回应将升级为求助。':taken?'你已接手。请联系妈妈，确认情况后再结束。':'还没有人接手，请尽快联系妈妈。')
   const resolve=btn('resolve',icon('ShieldCheck')+(p?'我没事，结束求助':'已联系，确认安全'),'action '+(p?'secondary':'primary'))
   return `<div class="incident content ${taken?'taken':''}">
@@ -335,7 +345,7 @@ function alertView(role){
       <b>${icon('Clock3',19)}${M.time(a.at)}　${reason}</b>
       <b>${icon('MapPin',19)}${place}</b>
       ${a.urgent?'<b>妈妈再次表示需要帮助</b>':''}
-      ${check?'<b>还有 <span id="seconds" class="countdown"></span> 秒自动求助</b>':`<div class="progress"><span>已发出</span><span class="${taken?'':'dim'}">女儿接手</span><span class="dim">确认安全</span></div>`}
+      ${check?'<b>还有 <span id="seconds" class="countdown"></span> 秒自动求助</b>':`<div class="progress"><span>${waiting()&&!taken?'待同步':'已发出'}</span><span class="${taken?'':'dim'}">女儿接手</span><span class="dim">确认安全</span></div>`}
     </div>
     ${p?(check?btn('escalate','我需要帮助','action danger'):btn('call',icon('PhoneCall')+'打给女儿','action primary'))+resolve:
       (check?'':taken?resolve:btn('take',icon('HandHeart')+'我来处理','action danger'))+btn('call',icon('PhoneCall')+'打给妈妈','action secondary')}
@@ -346,7 +356,7 @@ function calling(role){
   const name=p?'女儿':'妈妈'
   return `<div class="calling">${avatar(p?'child':'parent')}
     <h2>${name}${active?'':outgoing?'':'来电'}</h2>
-    <p>${active?'通话中 · <span class="duration"></span>':outgoing?'正在呼叫，等待接听…':'邀请您语音通话'}</p>
+    <p>${waiting()?'等待子女端重新连接…':active?'通话中 · <span class="duration"></span>':outgoing?'正在呼叫，等待接听…':'邀请您语音通话'}</p>
     <div class="call-act">${btn('hang',icon('PhoneOff',28)+(active?'挂断':outgoing?'取消':'拒接'),'hang')}
     ${!active&&!outgoing?btn('answer',icon('Phone',28)+'接听','answer'):''}</div>
     <small>模拟通话 · 不使用麦克风，不会拨出电话</small></div>`
@@ -413,7 +423,7 @@ function show(name,arg,role,refresh=false){
       <b>03　模拟一次求助</b><p>用「场景演示」触发疑似跌倒，或直接点「紧急求助」。女儿先接手，联系妈妈后再确认安全。</p>
       <b>04　散步约定</b><p>父母端「我的」可选择出门散步，告诉女儿预计回家的时间。也可以在场景里模拟超时，试试延后约定和到家报平安。</p>
       <b>05　妈妈决定分享什么</b><p>父母端「我的」可以分别暂停画面、位置和健康数据。扫码配对时，子女手机只接收允许分享的演示内容。</p>
-      <b>06　两台手机配对</b><p>点顶部「配对」，子女出示配对码，父母扫码同意。核对两端数字后，由子女确认。请保持页面打开，断开或刷新后需要重新配对。</p>
+      <b>06　两台手机配对</b><p>点顶部「配对」，子女出示配对码，父母扫码同意。核对数字后由子女确认。双方都选择长期绑定，刷新、解锁回到页面或重开后就会自动尝试连接。请用原浏览器并保留站点数据。点「已连接」或「已绑定」可以解除绑定。</p>
       <p class="hint">${lan?'当前是局域网房间，关闭服务后数据清空。':pair.role?'配对时以父母手机的记录为准。':canSave?'同一浏览器内保存演示记录。可打开两个标签页分别操作。':'当前浏览器未允许保存，刷新即清空。'}设备、通话、地图和求助均为模拟，不能用于医疗或救援。朗读取决于浏览器的中文语音支持。</p></div>
       ${pair.role?btn('pair','管理配对','action primary'):btn('scene','选择场景','action primary')+btn('reset','重置演示','action secondary')}`
       break
@@ -591,17 +601,27 @@ small.addEventListener('change',()=>{
 pair.init({
   icon,get:()=>s, state:update,
   apply:(action,current)=>send(action,null,current),
-  start(role,shared){
+  waiting(role){
+    if(!localBeforePair)localBeforePair=s
+    if(role==='child'){
+      if(modal.open)modal.close()
+      stopSpeech()
+      s=localBeforePair
+    }
+    view=role
+    render()
+  },
+  start(role,shared,restoring){
     if(modal.open)modal.close()
     stopSpeech()
-    localBeforePair=s
+    if(!localBeforePair)localBeforePair=s
     tabs.parent=tabs.child='home'
     view=role
     if(role==='child')s=shared
     else pair.publish(s)
     render()
     topOf(role)
-    toast('配对成功，正在与'+roles[role==='parent'?'child':'parent']+'同步')
+    toast((restoring?'已自动重连':pair.bound?'已长期绑定':'仅本次配对')+'，正在与'+roles[role==='parent'?'child':'parent']+'同步')
   },
   end(role){
     if(modal.open)modal.close()

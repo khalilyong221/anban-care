@@ -1,7 +1,7 @@
 // Each invitation belongs to one open page. No personal state is encoded in a QR.
 ;(() => {
   'use strict'
-  const qr=window.AnbanQR
+  const qr=window.AnbanQR, B=window.AnbanBinding
   const dialog=document.querySelector('#pairing')
   const find=selector=>dialog.querySelector(selector)
   const button=(key,label,cls='action secondary')=>`<button type="button" class="${cls}" data-pair="${key}">${label}</button>`
@@ -9,7 +9,10 @@
   const hint=text=>`<p class="pair-hint">${text}</p>`
   const destination='https://khalilzheng.cn/anban-care/'
   const privacy='只与信任的家人配对。将同步父母端的演示记录，请勿填写真实隐私信息。'
-  const network='快捷配对使用 PeerJS 和 Cloudflare STUN 协助建立连接，会交换临时标识和网络地址。家庭记录通过两台设备之间的直连通道同步。'
+  const network='快捷配对和自动重连使用 PeerJS 与 Cloudflare STUN，会交换随机标识和网络地址。演示记录通过两台手机直连同步。'
+  const ownerKey=B.key+'.owner', tab=B.random()
+  let binding=null,candidate=null,remember=false,parked=false,offline=navigator.onLine===false
+  let retryTimer,attempt=0,standby=false
   let cfg,io,link,mode,step,role,active=false,run=0,media=0,timer,countdown,expires=0
   let value='',pending='',initialView,match
   const clearTimers=()=>{clearTimeout(timer);clearInterval(countdown)}
@@ -37,19 +40,22 @@
   function arm(ms,reason){
     clearTimers()
     expires=Date.now()+ms
-    timer=setTimeout(()=>end(reason),ms)
+    timer=setTimeout(()=>lost(reason),ms)
   }
   function dispose(){
     const previous=active?role:null
     run++
+    clearTimeout(retryTimer)
     clearTimers()
     stopVideo()
     active=false
     link?.close()
     io?.close()
     io=link=null
+    if(candidate)B.remove(candidate)
+    candidate=null
     pending=value=match=''
-    if(previous)cfg.end(previous)
+    if(previous && !binding)cfg.end(previous)
   }
   function end(reason){
     if(io && active) io.send({type:'bye'})
@@ -58,7 +64,7 @@
     find('#pair-reason').textContent=reason
   }
   function dismiss(){
-    if(!active) dispose()
+    if(!active && !binding) dispose()
     stopVideo()
     dialog.close()
     dialog.replaceChildren()
@@ -67,7 +73,7 @@
     dispose()
     const invite=button('quick',`<span>${cfg.icon('QrCode',27)}</span><span><b>我是子女，出示配对码</b><small>让父母用另一台手机扫码</small></span>${cfg.icon('ChevronRight',19)}`,'pair-option')
     const scan=button('join',`<span>${cfg.icon('ScanLine',27)}</span><span><b>我是父母，扫一扫</b><small>也可选相册截图或粘贴邀请</small></span>${cfg.icon('ChevronRight',19)}`,'pair-option')
-    show('choose','扫码配对',`<p class="pair-intro">两台手机分别选择身份，配对后请保持页面打开。</p>
+    show('choose','扫码配对',`<p class="pair-intro">首次扫码确认，以后用原浏览器打开就能自动重连。也可只配对一次。</p>
       <div class="pair-options">${initialView==='parent'?scan+invite:invite+scan}</div>
       ${hint(network)}
       ${button('local','同一 Wi-Fi 互扫 · 无需外部配对服务','pair-plain')}
@@ -83,13 +89,35 @@
       show('room','分享局域网房间',`<p>用另一台手机的系统相机扫码，进入${target==='child'?'子女':'父母'}端。</p>${canvas()}
         ${hint(['localhost','127.0.0.1'].includes(url.hostname)?'此地址仅本机可用。请先打开服务打印的 Wi-Fi 地址。':'同一可信局域网内，持码者可以读写整个演示房间，直到服务停止。')}`)
       draw()
+    }else if(binding){
+      manage()
     }else if(active){
       const other=role==='parent'?'子女端':'父母端'
       show('live','两台手机已配对',`<div class="pair-ok">${cfg.icon('Link2',28)}正在与${other}同步</div>
         <p>${role==='parent'?'可在「我的」调整位置、客厅画面和健康数据分享。':'当前显示父母手机的演示记录。断开后将恢复本机原有记录。'}</p>
-        ${hint('两台设备都需保持页面打开。刷新、锁屏或网络中断后可能需要重新扫码。')}
+        ${hint('仅本次配对。刷新或关闭页面后，需要重新扫码。')}
         ${primary('close','继续使用')}${button('leave','断开配对','action quiet')}`)
     }else choose()
+  }
+  function rememberOption(enabled,local){
+    if(!enabled || !B.available())return hint('仅本次配对，不保存绑定。关闭页面或断开后需要重新扫码。')
+    return `<label class="remember"><input id="pair-remember" type="checkbox" ${local?'':'checked'}>
+      <span><b>长期绑定这两台手机</b><small>${local?'勾选后，自动重连会使用 PeerJS 和 Cloudflare STUN。两端都勾选才会保存。':'下次在原浏览器打开自动重连。公共设备请取消勾选，仅配对本次。'}</small></span></label>`
+  }
+  function manage(){
+    const other=role==='parent'?'子女端':'父母端'
+    const status=active?'正在与'+other+'同步':standby?'安伴已在另一个页面打开':offline?'网络已断开，联网后自动重连':'等待'+other+'上线'
+    show(active?'live':'offline','家庭绑定',`<div class="pair-ok ${active?'':'idle'}">${cfg.icon(active?'Link2':'WifiOff',26)}${status}</div>
+      <p class="pair-intro">本机是${role==='parent'?'父母端':'子女端'}。两台手机都用原浏览器打开安伴，就会自动连接，无需再扫码。</p>
+      ${hint('锁屏或切到后台时同步可能暂停，回到页面后自动恢复。请保留浏览器里的站点数据。')}
+      ${hint(role==='parent'?'您可以在「我的」随时调整分享范围。':'只在连上时显示父母端最新分享的内容。')}
+      ${active?primary('close','继续使用'):primary('retry',standby?'在此页连接':'立即重连')}
+      ${button('leave','解除绑定','action quiet')}`)
+  }
+  function confirmForget(){
+    show('forget','解除家庭绑定？',`<p class="pair-intro">解除后将停止自动连接。下次绑定需要重新扫码，两台手机原有的演示记录都会保留。</p>
+      ${hint(active?'会同时通知对方解除绑定。':'对方未连接，请在另一台手机上也解除绑定。')}
+      ${primary('close','保留绑定') }${button('forget','确认解除绑定','action quiet')}`)
   }
   function canvas(){
     return `<canvas id="pair-qr" aria-label="安伴配对二维码"></canvas>
@@ -171,6 +199,7 @@
         `<div class="pair-ok">${cfg.icon('HeartHandshake',27)}这台手机将作为父母端</div>
         <p>同意后，子女可以看到日程和家庭动态。${shared.length?'还将分享'+shared.join('、')+'。':'暂不分享客厅画面、位置和健康数据。'}您可以在「我的」里调整分享。</p>
         ${hint(local?'请连同一 Wi-Fi。下一步，让子女扫描您手机上的回传码。':network)}
+        ${rememberOption(true,local)}
         ${primary('agree',local?'同意，生成回传码':'同意配对')}${button('close','取消')}`)
     }catch(e){error(e.message)}
   }
@@ -178,14 +207,16 @@
     arm(ms,'未能连通，请检查网络。也可以换到同一 Wi-Fi，选择互扫。')
     show('waiting',title,`<div class="pair-wait">${cfg.icon('Link2',36)}<p>请保持两个页面打开</p></div>${button('again','返回选择身份')}`)
   }
-  function start(nextRole,nextMode,code){
+  function start(nextRole,nextMode,code,keep=false){
+    if(binding)return manage()
     dispose()
+    remember=keep
     mode=nextMode
     role=nextRole
     const ticket=run
     const safe=fn=>(...args)=>{if(run===ticket) return fn(...args)}
     const callbacks={
-      onOpen:safe(connected), onMessage:safe(message), onClose:safe(end)
+      onOpen:safe(connected), onMessage:safe(message), onClose:safe(lost)
     }
     wait(role==='child'?'正在生成配对码':'正在连接子女手机')
     if(mode==='quick'){
@@ -210,42 +241,78 @@
     wait('正在核对连接')
     if(role==='parent'){
       match=String(1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000)
-      if(transmit({type:'verify',match})) verify()
+      if(transmit({type:'verify',match,remember})) verify()
     }
   }
   function verify(){
     arm(90000,'未及时确认两端的数字，请重新配对。')
     show('verify','核对两台手机',`<p class="pair-intro">请确认两台手机上的数字相同</p>
       <strong id="pair-number">${match}</strong>
+      ${role==='child'?rememberOption(remember,mode==='local'):hint(remember?'两端都同意后保存绑定，以后可在顶部管理连接。':'仅本次配对，断开后不保留绑定。')}
       ${role==='child'?primary('approve','数字一致，确认配对'):'<p class="pair-intro">等待子女在另一台手机上确认</p>'}
       ${button('close','数字不同，取消配对','action quiet')}`)
   }
   function message(msg){
-    if(!msg||typeof msg!=='object')return end('配对内容异常。')
-    if(msg.type==='bye')return end('对方已断开配对。两台手机已恢复各自的演示。')
+    if(!msg||typeof msg!=='object')return lost('配对内容异常。')
+    if(binding && msg.type==='forget' && link)return forget(true)
+    if(msg.type==='bye' || msg.type==='sleep')return lost('对方已断开配对。两台手机已恢复各自的演示。')
     if(link) return link.handle(msg)
     if(role==='child' && step==='waiting' && msg.type==='verify' && typeof msg.match==='string' && /^\d{4}$/.test(msg.match)){
       match=msg.match
+      remember=msg.remember===true
       return verify()
     }
-    if(role==='parent' && step==='verify' && msg.type==='approved' && msg.match===match) return sync()
-    end('配对信息不一致，请重新扫码。')
+    if(role==='parent' && step==='verify' && msg.type==='approved' && msg.match===match){
+      if(remember && msg.binding){
+        const record={role,id:msg.binding.id,secret:msg.binding.secret}
+        if(B.save(record))candidate=record
+      }
+      if(transmit({type:'registered',saved:!!candidate}))sync()
+      return
+    }
+    if(role==='child' && step==='waiting' && msg.type==='registered' && typeof msg.saved==='boolean'){
+      if(msg.saved && !candidate)return end('绑定信息不一致。')
+      if(!msg.saved && candidate){B.remove(candidate);candidate=null}
+      return sync()
+    }
+    lost('配对信息不一致，请重新扫码。')
+  }
+  function approve(){
+    if(step!=='verify' || role!=='child')return
+    // Generate a new, independent credential only after the human check. The
+    // invitation is never reused as a saved key, nor sent back to the broker.
+    if(remember && find('#pair-remember')?.checked){
+      const record=B.fresh(role)
+      if(B.save(record))candidate=record
+    }
+    wait('正在确认绑定',12000)
+    transmit({type:'approved',match,binding:candidate && {id:candidate.id,secret:candidate.secret}})
   }
   function sync(){
-    wait('正在同步家庭记录',12000)
+    const restoring=!!binding
+    // Both devices accepted persistence. Do not roll back a confirmed binding
+    // if the first snapshot or its acknowledgement is lost.
+    if(candidate){
+      binding=candidate
+      candidate=null
+      claim()
+      dismiss()
+      waiting()
+    }
+    if(binding)arm(12000,'同步超时')
+    else wait('正在同步家庭记录',12000)
     link=AnbanLink.create(role,io,{
-      apply:cfg.apply, state:cfg.state,error:end,
+      apply:cfg.apply, state:cfg.state,error:lost,
       start:s=>{
         clearTimers()
+        attempt=0
         active=true
-        dialog.close()
-        dialog.replaceChildren()
-        step='live'
-        cfg.start(role,s)
+        if(!binding) dismiss()
+        else if(dialog.open && step!=='forget')manage()
+        cfg.start(role,s,restoring)
       }
     })
     if(role==='parent')link.publish(cfg.get())
-    else transmit({type:'approved',match})
   }
   function scan(){
     const video=find('video')
@@ -274,7 +341,10 @@
     switch(b.dataset.pair){
       case 'again':return choose()
       case 'close':return dismiss()
-      case 'leave':end('已恢复各自手机的本机演示。');return dismiss()
+      case 'leave':if(binding)return confirmForget()
+        end('已恢复各自手机的本机演示。');return dismiss()
+      case 'forget':return forget(false)
+      case 'retry':dismiss();return wake(true)
       case 'quick':return start('child','quick')
       case 'local':return start('child','local')
       case 'join':return receive()
@@ -289,8 +359,8 @@
         find('[data-pair=camera]').textContent='打开相机扫码'
         return find('input').click()
       case 'paste':return identify(find('textarea').value)
-      case 'agree':return start('parent',pending.startsWith('ANB2.')?'quick':'local',pending)
-      case 'approve':return sync()
+      case 'agree':return start('parent',AnbanQuick.format.test(pending)?'quick':'local',pending,!!find('#pair-remember')?.checked)
+      case 'approve':return approve()
       case 'copy':
         try{await navigator.clipboard.writeText(value);b.textContent='已复制'}
         catch{
@@ -306,22 +376,132 @@
     if(!location.hash.startsWith('#pair='))return
     const code=location.hash.slice(6)
     try{history.replaceState(history.state,'',location.pathname+location.search)}catch{}
-    if(active || io || window.AnbanLan) return
+    if(binding || active || io || window.AnbanLan) return
     receive()
     identify(code)
   }
-  function init(callbacks){
-    cfg=callbacks
-    invite()
-    window.addEventListener('hashchange',invite)
-    window.addEventListener('pagehide',()=>{
-      if(active) io?.send({type:'bye'})
+  // Only the foreground tab that last claimed this browser profile may dial.
+  // A dead tab never holds a lock that would prevent a new page from recovering.
+  function claim(){
+    try{localStorage.setItem(ownerKey,tab)}catch{}
+    standby=false
+  }
+  function owner(){
+    try{return localStorage.getItem(ownerKey)===tab}catch{return false}
+  }
+  function waiting(){
+    cfg.waiting(role)
+    if(dialog.open && step!=='forget')manage()
+  }
+  function pause(){
+    if(!binding)return
+    if(active)io?.send({type:'sleep'})
+    dispose()
+    waiting()
+  }
+  function lost(reason){
+    if(!binding)return end(reason)
+    const wasLive=active
+    dispose()
+    if(wasLive)waiting()
+    if(parked || offline || standby || document.hidden)return
+    const delay=Math.min(15000,600*2**Math.min(attempt++,5))+Math.random()*400
+    retryTimer=setTimeout(reconnect,delay)
+  }
+  function reconnect(){
+    if(!binding || io || parked || offline || standby || document.hidden)return
+    if(!owner() || !B.same(binding,B.read()))return reconcile(false)
+    clearTimeout(retryTimer)
+    const ticket=run
+    const safe=fn=>(...args)=>{if(run===ticket && binding)return fn(...args)}
+    io=AnbanQuick.create({onOpen:safe(sync),onMessage:safe(message),onClose:safe(lost)})
+    // Renew an idle listener eventually even if a suspended socket never emitted close.
+    arm(120000,'等待对方上线')
+    io.resume(binding)
+  }
+  function clearBinding(){
+    dispose()
+    const previous=role
+    binding=null
+    standby=false
+    dialog.close()
+    cfg.end(previous)
+  }
+  function forget(remote){
+    if(!binding)return
+    if(!B.remove(binding) && B.same(binding,B.read())){
+      if(remote)pause()
+      show('blocked','未能清除绑定',`<p>请在浏览器设置里清除本站数据，然后重新打开。</p>`)
+      return
+    }
+    if(!remote && active)io?.send({type:'forget'})
+    clearBinding()
+    if(remote)show('ended','已解除绑定',`<p>家人已解除绑定。这台手机已停止自动连接。</p>${primary('close','返回本机演示')}`)
+  }
+  function reconcile(takeOver){
+    if(window.AnbanLan || parked || candidate)return
+    const saved=B.read()
+    if(binding && !B.same(binding,saved))clearBinding()
+    if(!saved)return
+    const first=!binding
+    const previous=standby
+    if(first){
       dispose()
       dialog.close()
+      binding=saved
+      role=binding.role
+    }
+    if(takeOver && !document.hidden)claim()
+    else standby=!owner()
+    if(standby && io)return pause()
+    if(first || previous!==standby)waiting()
+    if(!standby && !io)reconnect()
+  }
+  function wake(force=false){
+    if(parked || document.hidden || window.AnbanLan)return
+    const wasOffline=offline
+    offline=navigator.onLine===false
+    if(force && binding && !active)dispose()
+    attempt=0
+    reconcile(true)
+    if(binding && wasOffline!==offline){
+      if(offline)return pause()
+      if(!active)waiting()
+    }
+    if(active && binding)link?.check()
+  }
+  function init(callbacks){
+    cfg=callbacks
+    reconcile(true)
+    invite()
+    window.addEventListener('hashchange',invite)
+    window.addEventListener('storage',e=>{
+      if(e.key===null || e.key===B.key || e.key===ownerKey)reconcile(false)
+    })
+    window.addEventListener('offline',()=>{offline=true;pause()})
+    window.addEventListener('online',()=>wake(true))
+    window.addEventListener('focus',()=>wake())
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden)wake(true)
+    })
+    window.addEventListener('pageshow',e=>{
+      if(parked || e.persisted){
+        parked=false
+        wake(true)
+      }
+    })
+    window.addEventListener('pagehide',()=>{
+      parked=true
+      dialog.close()
+      if(binding)return pause()
+      if(active) io?.send({type:'bye'})
+      dispose()
     })
   }
   window.AnbanPair={
-    init,open,dismiss,get role(){return active?role:null},
+    init,open,dismiss,get role(){return active || binding?role:null},
+    get bound(){return !!binding},get connected(){return active},
+    get status(){return standby?'其他页面使用中':offline?'网络已断开':'自动重连中'},
     publish:s=>{if(role==='parent')link?.publish(s)},
     submit:a=>active && role==='child'?link.submit(a):Promise.resolve(false)
   }

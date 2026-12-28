@@ -382,6 +382,15 @@ form p.hint,form .action {margin:0}
 /* Pairing control remains visible on both phones, including during a call. */
 .pair-trigger {background:#e2f3ed;color:#075f4c;border:1px solid #c6e6da;border-radius:12px;height:40px;padding:0 14px;gap:7px;font-weight:650;font-size:15px;white-space:nowrap}
 .paired .pair-trigger {color:white;background:#08765f;border-color:#08765f}
+.paired .pair-trigger.idle,.pair-ok.idle,.binding-banner {color:#80501c;background:#fff2d8;border-color:#f1d5a5}
+.binding-banner {gap:7px;min-height:46px;font-size:16px;font-weight:650;flex-shrink:0}
+.await-family {min-height:100%;padding:42px 8cqw;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:linear-gradient(#e6f4eb,transparent 75%)}
+.family-portraits {display:flex;align-items:center;gap:10px;color:var(--teal);margin-bottom:24px}
+.family-portraits .avatar {width:72px;height:72px;box-shadow:0 0 0 4px white}
+.await-family h2 {font-size:24px;margin:0 0 12px}
+.await-family b {color:var(--teal);font-size:18px}
+.await-family p {max-width:17em;font-size:17px;line-height:1.75;color:#526961}
+.await-family .action {max-width:240px}
 .paired .views {padding:0;background:transparent}
 .paired .views button[aria-pressed] {background:transparent;box-shadow:none;color:#2b5147;font-weight:700;font-size:17px;cursor:default;padding:0}
 #pairing {width:min(426px,calc(100vw - 24px));max-height:91dvh;padding:22px 24px;font-size:16px}
@@ -393,6 +402,11 @@ form p.hint,form .action {margin:0}
 #pairing .pair-hint {color:#5a6d66;font-size:14px;line-height:1.6;margin:11px 0 4px}
 #pairing .pair-error {color:#ad3027;font-size:16px;font-weight:550;margin-bottom:0}
 #pairing .pair-error:empty {display:none}
+.remember {display:flex;align-items:flex-start;gap:12px;margin:14px 0 6px;border:1px solid #c8e1d7;border-radius:16px;background:#f1f8f4;padding:14px;cursor:pointer}
+.remember input {width:24px;height:24px;flex-shrink:0;margin:1px 0 0;accent-color:var(--teal)}
+.remember b {font-size:18px;line-height:1.45}
+.remember small {display:block;color:#486357;font-size:15px;line-height:1.55;margin-top:4px}
+#pairing [data-pair=forget] {color:#ad3027}
 .pair-options {display:grid;gap:12px;margin:16px 0}
 .pair-option {display:flex;align-items:center;justify-content:flex-start;border:1px solid #d3e4dd;text-align:left;background:#f3f9f5;gap:11px;padding:16px 12px;border-radius:18px;min-height:88px}
 .pair-option[data-pair=join] {background:#fff6e8;border-color:#f1dec0}
