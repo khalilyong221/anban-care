@@ -6,7 +6,17 @@
 
 [![安伴父母端与子女端，展示母女间的呼叫、日程和健康概览](docs/preview.webp)](https://khalilzheng.cn/anban-care/)
 
-[国内外设计参考](docs/research.md) · [局域网双机演示](docs/lan.md) · [视觉素材与提示词](docs/artwork.md)
+[国内外设计参考](docs/research.md) · [可选的局域网服务](docs/lan.md) · [视觉素材与提示词](docs/artwork.md)
+
+## 两台手机扫码配对
+
+1. **子女手机**打开[子女端](https://khalilzheng.cn/anban-care/?view=child)，点顶部「配对」，选择「我是子女，出示配对码」。请保持二维码打开，邀请 5 分钟内有效。
+2. **父母手机**用系统相机扫描二维码，在浏览器里打开并同意配对。也可以在[父母端](https://khalilzheng.cn/anban-care/?view=parent)点「配对 → 我是父母，扫一扫」，使用后置相机、选择截图或粘贴邀请。
+3. **核对两边的四位数字**。一致时由子女点「数字一致，确认配对」。两个页面都显示「已配对」后，试着从父母端报平安，再用子女端发一条提醒。
+
+如果快捷配对不可用，让两部手机连上允许设备互访的同一 Wi-Fi。子女点「配对 → 同一 Wi-Fi 互扫」，父母扫码同意后会显示回传码。子女留在原页面点「扫描回传码」，扫完再核对数字。这种方式无需公共配对服务。
+
+两种方式都需要浏览器支持 WebRTC，保持两端页面打开。快捷配对可尝试跨网络直连，部分蜂窝网络、访客 Wi-Fi 或企业网络可能阻止连接。刷新、锁屏、切后台或网络变化可能导致断开。点「已配对 → 断开配对」可主动结束，重连需要重新扫码。不要公开邀请链接、二维码或回传码。
 
 ## 开始体验
 
@@ -23,24 +33,32 @@
 
 ## 演示边界
 
-- 人物、室内画面、手环读数、趋势图、路线、来电及求助都是模拟。没有接入硬件、电话、定位、麦克风或急救服务，无法用于医疗判断或救援。示例数值和等待时间仅用于演练。
+- 人物、室内画面、手环读数、趋势图、路线、来电及求助都是模拟。没有接入监控设备、电话、定位、麦克风或急救服务，无法用于医疗判断或救援。扫码时相机取景与选中的截图仅在当前浏览器内识别。
 - 父母端支持特大字，可从「我的」开启。朗读使用浏览器语音合成，需要设备支持中文语音。提醒依赖页面运行，关闭后无系统推送，后台标签页可能被浏览器延迟。
 - 静态版使用同源 `localStorage` 和 `storage` 事件。不同浏览器配置、隐私窗口或不同站点不共享数据。部分浏览器对 `file://` 的存储有限制，可使用同屏模式或启动本机服务。
-- 两台设备联动需要单独启动 [Node.js 服务](docs/lan.md)。用带口令链接进入同一临时房间，房间记录保存在服务进程内。局域网使用明文 HTTP，仅适合可信网络。两个视角共用完整样例，分享开关只控制界面显示。请勿填入真实隐私信息。
+- 扫码配对以父母手机上的记录为准。子女手机只显示本次共享的演示记录，原有本地存档不会被覆盖。父母端「我的」可暂停客厅画面、外出位置或健康数据。日程、留言、求助和单独约定的回家时间仍会同步。请使用虚构数据。
+- 启用快捷配对时，[PeerJS](https://peerjs.com/client/getting-started) 负责交换临时连接信息，[Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/) 用于发现可直连的地址。双方的网络地址会参与连接协商。应用不使用 TURN 中继。家庭记录在确认后通过 WebRTC 数据通道交换。普通单机演示和同 Wi-Fi 互扫不使用这两个服务。
+- 另可使用 [Node.js 局域网房间](docs/lan.md)。房间链接含口令，持有链接的同网设备都能操作完整样例。房间使用明文 HTTP，只适合可信网络内的演示。
 
 ## 实现与测试
 
 - `model.js` 负责求助、通话、日程、留言、外出和设备状态。网页和本地房间共享同一套逻辑。
-- `app.js`、`style.css`、`icons.js` 和 `assets/` 提供双端界面，`lan.js` 与 `server.cjs` 提供可选同步。
-- 静态部署只需要 `index.html`、`style.css`、`app.js`、`model.js`、`icons.js`、`lan.js` 和 `assets/`，保持相对路径不变。
-- Node.js 22 或更高版本可运行下列测试。浏览器测试还需可用的 Playwright 与 Chrome。网络测试使用本机回环地址。
+- `pair.js` 管理配对与确认，`qr.js` 处理图像，`quick.js` 和 `direct.js` 建立数据通道。`link.js` 负责有序同步、请求确认与心跳，`family.js` 校验操作和过滤共享字段。
+- 静态部署保留根目录的 HTML、CSS 和全部 JS，以及 `assets/`、`vendor/` 和 `docs/preview.webp`。相机扫码建议使用 HTTPS 和系统浏览器。
+- Node.js 22 或更高版本可运行下列测试。浏览器测试需要 Playwright 和 Chrome。最后一项会联系公共配对服务，其余可在本地运行。
 
 ```sh
-node --test tests/model.test.cjs tests/walk.test.cjs tests/lan.test.cjs
+node --test tests/model.test.cjs tests/walk.test.cjs tests/lan.test.cjs tests/family.test.cjs tests/qr.test.cjs
 node tests/interface.cjs
 node tests/room-browser.cjs
+node tests/direct.cjs
+node tests/pair-camera.cjs
+node tests/pair-quick.cjs
+node tests/pair-quick.cjs --quick --open-link
 ```
 
 ## 项目信息
 
-[Khalil Zheng](https://github.com/khalilyong221) · [个人作品集](https://khalilzheng.cn/) · [Lucide 图标许可](assets/lucide-LICENSE.txt)
+[Khalil Zheng](https://github.com/khalilyong221) · [个人作品集](https://khalilzheng.cn/)
+
+第三方许可包括 [Lucide](assets/lucide-LICENSE.txt)、[qrcode](vendor/qrcode-LICENSE.txt)、[jsQR](vendor/jsQR-LICENSE.txt) 和 [PeerJS 1.5.5](vendor/peerjs-LICENSE.txt)。

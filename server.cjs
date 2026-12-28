@@ -5,7 +5,7 @@ const path = require('node:path')
 const os = require('node:os')
 const { randomBytes } = require('node:crypto')
 
-const staticPaths = /^\/(?:(?:app|icons|model|lan)\.js|style\.css|index\.html|assets\/[\w-][\w.-]*\.(?:svg|webp|png|jpg|jpeg|ico))$/
+const staticPaths = /^\/(?:(?:app|icons|model|lan|qr|family|direct|quick|link|pair)\.js|vendor\/(?:qrcode|jsQR|peerjs\.min)\.js|style\.css|index\.html|assets\/[\w-][\w.-]*\.(?:svg|webp|png|jpg|jpeg|ico))$/
 const types = {
   '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp',
@@ -42,7 +42,7 @@ function createRoom(Model, { tickMs = 1000 } = {}) {
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
-    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' wss://0.peerjs.com https://0.peerjs.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     const { localAddress, localPort, remoteAddress } = req.socket
     const { host, origin, authorization } = req.headers
     const suffix = localPort === 80 ? '' : ':' + localPort

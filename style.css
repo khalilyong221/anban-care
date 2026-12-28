@@ -378,3 +378,72 @@ form p.hint,form .action {margin:0}
 @media (prefers-reduced-motion:reduce){
   * {transition:none!important}
 }
+
+/* Pairing control remains visible on both phones, including during a call. */
+.pair-trigger {background:#e2f3ed;color:#075f4c;border:1px solid #c6e6da;border-radius:12px;height:40px;padding:0 14px;gap:7px;font-weight:650;font-size:15px;white-space:nowrap}
+.paired .pair-trigger {color:white;background:#08765f;border-color:#08765f}
+.paired .views {padding:0;background:transparent}
+.paired .views button[aria-pressed] {background:transparent;box-shadow:none;color:#2b5147;font-weight:700;font-size:17px;cursor:default;padding:0}
+#pairing {width:min(426px,calc(100vw - 24px));max-height:91dvh;padding:22px 24px;font-size:16px}
+#pairing [hidden] {display:none}
+#pairing .dialog-head {margin-bottom:10px}
+#pairing .dialog-head h2 {font-size:23px}
+#pairing .action {min-height:52px;font-size:18px;margin-top:10px}
+#pairing .pair-intro {margin:8px 0 12px;font-size:17px;line-height:1.6}
+#pairing .pair-hint {color:#5a6d66;font-size:14px;line-height:1.6;margin:11px 0 4px}
+#pairing .pair-error {color:#ad3027;font-size:16px;font-weight:550;margin-bottom:0}
+#pairing .pair-error:empty {display:none}
+.pair-options {display:grid;gap:12px;margin:16px 0}
+.pair-option {display:flex;align-items:center;justify-content:flex-start;border:1px solid #d3e4dd;text-align:left;background:#f3f9f5;gap:11px;padding:16px 12px;border-radius:18px;min-height:88px}
+.pair-option[data-pair=join] {background:#fff6e8;border-color:#f1dec0}
+.pair-option span:first-child {display:grid;place-items:center;flex:none;color:#fff;border-radius:15px;background:var(--teal);width:46px;height:46px}
+.pair-option[data-pair=join] span:first-child {background:#af5b30}
+.pair-option span:nth-child(2) {display:grid;gap:5px}
+.pair-option b {font-size:18px}
+.pair-option small {font-size:14px;color:#58675e}
+.pair-option>svg {margin-left:auto;color:#58675e}
+.pair-plain {display:flex;color:#08705a;font-size:15px;font-weight:600;min-height:42px;margin:4px auto;padding:0 5px}
+#pairing[data-step=choose] .pair-plain {width:100%;border-bottom:1px solid var(--line);padding-bottom:6px;margin-top:7px}
+#pair-qr {display:block;width:min(100%,296px,42dvh);height:auto;margin:12px auto 0;border-radius:18px;border:1px solid #d6e6df}
+.pair-under {display:flex;align-items:center;justify-content:space-around;gap:10px;color:#5d6d66;font-variant-numeric:tabular-nums;font-size:14px}
+.pair-under .pair-plain {margin:0}
+.pair-ok {display:flex;align-items:center;gap:10px;background:#e7f4ef;color:#10634f;padding:14px 12px;border-radius:15px;font-weight:600;font-size:17px}
+.pair-wait {display:grid;justify-items:center;padding:20px 0 6px;color:var(--teal)}
+#pair-number {display:block;letter-spacing:.28em;text-indent:.28em;font-size:43px;border-radius:16px;padding:14px;background:#e5f6ee;color:#0b6753;text-align:center}
+#pair-camera {width:100%;max-height:36dvh;object-fit:contain;border-radius:14px;background:#162e27;display:block}
+.pair-paste {margin:14px 0}
+.pair-paste summary {padding:10px 0;min-height:42px;color:#16594b;font-weight:600;cursor:pointer}
+#pairing textarea {resize:vertical;width:100%;border-radius:12px;border:1px solid #b3c5bc;font:inherit;padding:12px;overflow-wrap:anywhere;display:block}
+@media (min-width:850px) and (max-width:1050px) {
+  .bar {padding:0 18px}
+  .brand span {display:none}
+  .tools {gap:6px}
+  .scenario,.pair-trigger {padding-inline:9px;gap:5px}
+  .views button {min-width:76px;padding-inline:10px}
+}
+@media (max-width:849px) {
+  .bar {padding-inline:10px}
+  .tools {gap:6px}
+  .pair-trigger {padding:0 9px;gap:4px;height:42px}
+  .views button {min-width:62px;padding-inline:8px}
+  .brand {gap:4px}
+  .scenario {padding:0 8px}
+  .paired .views button[aria-pressed] {min-width:52px}
+}
+@media (max-width:405px) {
+  .bar:not(.paired) .brand {font-size:0;gap:0}
+  .bar {padding-inline:8px;gap:4px}
+  .bar .brand img {width:29px;height:29px}
+  .tools {gap:4px}
+  .scenario {padding:0 6px;gap:4px}
+  .pair-trigger {padding:0 7px}
+}
+@media(max-width:360px){
+  .bar .views button {min-width:58px;padding-inline:5px}
+  .bar .scenario svg {display:none}
+  #pairing {padding:16px}
+  .pair-option {gap:8px;padding:14px 9px}
+  .pair-option span:first-child {width:37px;height:40px}
+  .pair-option b {font-size:17px}
+  .pair-option small {font-size:13px}
+}
