@@ -48,12 +48,19 @@ async function run(){
     await parent('resolve')
     await parent('trip')
     await tap('travel','#overlay')
+    await see('.parent .walk-action','到家报平安')
     await child('ask-safe')
+    await see('.parent .safe','我很好')
     await parent('safe')
+    await see('.parent .safe','等女儿回应')
     assert.ok((await read()).trip,'reply does not imply returning home')
     await parent('travel')
+    // HTTPS serializes writes with Web Locks. Wait for the committed UI state
+    // before checking storage or issuing a request for the new report.
+    await see('.parent .walk-action','出门散步')
     assert.equal((await read()).trip,null)
     await child('ack-safe')
+    await see('.parent .safe','女儿已回应')
     console.log('PASS private wristband alert and independent walk / check-in state')
     await p.evaluate(()=>{
       const key='anban.family.v1'
