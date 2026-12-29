@@ -123,8 +123,21 @@ p {line-height:1.65}
 .letter-text b {font-size:18px}
 .letter-text span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .wave {color:#9b5c20;display:grid;place-items:center;flex:none;width:36px;height:36px;background:#fffbf2;border-radius:50%}
-.safe {display:flex;margin:0 auto;color:#08735e;font-weight:650;font-size:18px;min-height:clamp(42px,8cqh,66px);gap:8px}
-.safe svg {fill:#d1eee4}
+.greeting-actions {display:flex;gap:8px}
+.greeting-actions .listen {min-height:44px;padding-inline:13px}
+.greeting-actions .type-toggle {min-width:60px;padding-inline:10px}
+.daily {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,3.2cqw,16px);margin-top:clamp(9px,1.6cqh,14px)}
+.daily button {font-size:clamp(18px,4.8cqw,21px);font-weight:650;min-height:clamp(49px,7.8cqh,64px);border-radius:16px;gap:8px;line-height:1.25;padding:6px 2px}
+.daily .safe {color:#086852;background:#e1f3eb}
+.safe svg {fill:#b7e6d5}
+.safe small {display:block;font-size:14px;margin-top:2px;font-weight:550}
+.daily .asked {background:var(--teal);color:white}
+.daily .asked svg {fill:#30a485}
+.walk-action {background:#f6ecd9;color:#7c501f}
+.parent-home {padding-bottom:12px}
+.past {margin:16px 0}
+.past summary {padding:13px 2px;font-size:1.05em;font-weight:600;cursor:pointer;color:#455f56}
+.badge.expired {color:#656565}
 .person {height:clamp(74px,12.3cqh,100px);gap:11px}
 .who {flex:1;min-width:0}
 .who>div {gap:10px}
@@ -178,6 +191,20 @@ p {line-height:1.65}
 .task.lite .task-main i {background:#78bba6;flex:none}
 .task.lite.ringing .task-main i {background:#dc7648}
 .notice {gap:7px;text-align:left;font-size:14px;width:100%;padding:10px 12px;margin-bottom:10px;border-radius:14px;background:#e2f3ed;color:var(--teal);overflow-wrap:anywhere}
+.checkin {padding:4px 5px 4px 13px;gap:8px;line-height:1.45;background:#e1f2ea;color:#0c604f;font-size:15px;font-weight:550}
+.checkin>span {flex:1;min-width:0}
+.checkin>svg {fill:#b1e3d2}
+.checkin time {display:inline-block;margin-left:7px;font-size:13px;font-variant-numeric:tabular-nums}
+.checkin .respond {flex:none;min-height:44px;min-width:80px;padding-inline:13px;font-size:15px;font-weight:650;background:white;border-radius:11px;color:var(--teal);box-shadow:0 1px 3px #0e523a10}
+.checkin.safe .respond {background:var(--teal);color:white}
+.checkin.asked {background:#fff1da;color:#815017}
+.checkin.asked>svg {fill:none}
+.checkin.asked .respond {color:inherit}
+.child-home .person {height:clamp(72px,11cqh,93px)}
+.child-home .camera,.child-home .map,.child-home .locked:not(.slim) {height:clamp(120px,20cqh,170px)}
+.child-home>.heading {height:clamp(42px,6.45cqh,56px)}
+.child-home .metric {height:clamp(100px,16cqh,130px)}
+.child-home {padding-bottom:10px}
 
 /* Secondary views */
 .sub {padding-bottom:18px}
@@ -266,6 +293,8 @@ form p.hint,form .action {margin:0}
 .large .greeting h2 {font-size:clamp(28px,8.3cqw,36px)}
 .large .greeting p,.large .subtle,.large .mini,.large .dock button,.large .hint,.large .badge,.large .task-text b,.large .letter-text,.large .letter-text b,.large .listen,.large .safe,.large .metric-name {font-size:21px}
 .large .quick button {font-size:clamp(23px,6.3cqw,30px);flex-direction:column;height:112px}
+.large .daily button {font-size:22px;min-height:76px}
+.large .safe small {font-size:17px}
 .large .task {min-height:88px}
 .large .heading {height:70px}
 .large .action {font-size:24px}
@@ -274,6 +303,13 @@ form p.hint,form .action {margin:0}
 .large .surface .tile,.large .mini svg {display:none}
 .large .dock {min-height:78px}
 @container (max-width:382px){
+  .daily button {gap:4px;font-size:17px}
+  .daily svg {width:20px}
+  .large .daily button {flex-direction:column}
+  .greeting-actions {gap:5px}
+  .greeting-actions .listen {padding-inline:10px}
+  .checkin {gap:6px;font-size:14px;padding-left:10px}
+  .checkin .respond {padding-inline:9px;min-width:68px}
   .quick button {gap:6px;font-size:20px;border-radius:17px}
   .quick svg {width:26px}
   .tasks {padding:0 10px}
@@ -299,6 +335,11 @@ form p.hint,form .action {margin:0}
   .large .mini {padding:0 7px}
 }
 @container (max-width:340px){
+  .daily .safe:has(small) svg,.large .greeting-actions svg {display:none}
+  .greeting-actions .type-toggle {min-width:50px}
+  .daily button {font-size:16px}
+  .large .daily button {font-size:20px}
+  .checkin time {margin-left:5px}
   .quick button {flex-direction:column;gap:2px;font-size:19px}
   .quick svg {height:25px}
   .person .avatar {width:40px;height:40px}
@@ -325,6 +366,21 @@ form p.hint,form .action {margin:0}
   .caption,.link-status {height:41px;top:0}
   .shell {height:clamp(578px,calc(100dvh - 143px),680px)}
   #foot {min-height:41px}
+}
+@media (min-width:850px){
+  .parent:not(.large) .greeting {height:clamp(142px,23.5cqh,180px)}
+  .parent:not(.large) .greeting p {margin:3px 0 8px}
+  .parent:not(.large) .parent-home .heading {height:clamp(44px,7cqh,56px)}
+  .parent:not(.large) .parent-home .task {min-height:clamp(58px,9.8cqh,78px)}
+  .parent:not(.large) .letter {margin-top:clamp(9px,1.65cqh,14px)}
+  @container (max-height:672px){
+    .child-home .task.lite {min-height:clamp(34px,calc(16cqh - 62px),41px)}
+    .child-home .task-main {padding-block:2px}
+    .child-home .camera,.child-home .map {height:clamp(108px,calc(32cqh - 82px),133px)}
+    .child-home .checkin {margin-bottom:7px}
+    .child-home {padding-bottom:6px}
+    .parent:not(.large) .parent-home {padding-bottom:6px}
+  }
 }
 @media (min-width:850px) and (max-width:1000px){
   #stage {width:calc(100% - 38px);--gap:28px}

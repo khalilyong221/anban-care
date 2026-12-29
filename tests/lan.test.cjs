@@ -35,7 +35,7 @@ test('公开静态文件只允许应用及图片，房间接口限制口令、�
   const { token, request } = await start(t)
   assert.match(token, /^[A-Za-z0-9_-]{24}$/)
   assert.equal((await request('/lan.js')).status, 200)
-  for(const path of ['/vendor/peerjs.min.js','/vendor/jsQR.js','/vendor/qrcode.js','/link.js','/family.js','/qr.js','/pair.js','/direct.js','/quick.js','/icons.js?v=pair1']) {
+  for(const path of ['/vendor/peerjs.min.js','/vendor/jsQR.js','/vendor/qrcode.js','/link.js','/family.js','/qr.js','/pair.js','/direct.js','/quick.js','/binding.js','/icons.js?v=pair1']) {
     assert.equal((await request(path)).status,200,path)
   }
   for (const path of ['/server.cjs', '/docs/lan.md', '/assets/..%2Fserver.cjs', '/assets/code.js']) {

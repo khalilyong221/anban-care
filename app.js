@@ -3,6 +3,7 @@
 const M = window.AnbanModel, lan = window.AnbanLan, pair = window.AnbanPair
 let localBeforePair
 const storageKey = 'anban.family.v1'
+const typeKey = 'anban.large.v1'
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
 const modal = $('#overlay')
@@ -10,6 +11,8 @@ const small = matchMedia('(max-width: 849px)')
 const getView = () => new URLSearchParams(location.search).get('view')
 let view = ['child','parent'].includes(getView()) ? getView() : small.matches?'parent':'both'
 let status=lan?'connecting':'local', canSave=true, toastTimer, detail, speech, large=false
+// Readability belongs to this screen, not the shared family record.
+try{large=localStorage.getItem(typeKey)==='1'}catch{}
 const tabs={parent:'home',child:'home'}
 const roles={parent:'父母端',child:'子女端'}
 const waiting=()=>pair.bound && !pair.connected
@@ -55,6 +58,10 @@ function update(next){
   }
   if(s.note.id!==old.note.id && view!=='child') toast('收到女儿的新留言')
   if(s.safeAt && s.safeAt!==old.safeAt && view!=='parent') toast('妈妈报平安了')
+  if(view!=='child' && s.checkIn?.phase!==old.checkIn?.phase){
+    if(s.checkIn?.phase==='asked')toast('女儿问您今天怎么样，可以点「我很好」回应')
+    if(s.checkIn?.phase==='seen')toast('女儿已回应您的平安消息')
+  }
   if(s.reminders[0]?.id!==old.reminders[0]?.id && s.reminders[0]?.status==='pending' && view!=='child') toast('收到一条日程邀请')
   if(old.call && !s.call) toast(s.log[0]?.text||'模拟通话已结束')
   if(old.alert && !s.alert && s.lastResult) toast(s.lastResult.result)
@@ -131,7 +138,7 @@ function header(){
 }
 function indicator(role){
   if(role==='both'||role===view||view==='both') return ''
-  return s.alert || s.call || (role==='child'?unread():s.reminders.some(r=>r.status==='pending'||r.ringing))?'<i class="unread"></i>':''
+  return s.alert || s.call || (role==='child'?unread():needsAttention() || s.checkIn?.phase==='asked')?'<i class="unread"></i>':''
 }
 const navs={
   parent:[['home','House','首页'],['plan','CalendarDays','日程'],['health','HeartPulse','健康'],['me','UserRound','我的']],
@@ -141,7 +148,7 @@ function panel(role){
   const p=role==='parent', tab=tabs[role]
   const suspended=waiting() && !p
   const nav=navs[role].map(([key,ic,label])=>btn('tab:'+key,icon(ic,p?25:22)+label+
-    ((key==='feed'&&unread()||p&&key==='plan'&&needsAttention())?'<i class="unread"></i>':''),'','',`aria-pressed="${tab===key}"`)).join('')
+    ((key==='feed'&&unread()||p&&key==='plan'&&needsAttention()||key==='home'&&tab!=='home'&&s.checkIn?.phase===(p?'asked':'safe'))?'<i class="unread"></i>':''),'','',`aria-pressed="${tab===key}"`)).join('')
   const body=suspended?`<div class="await-family" role="status">
       <div class="family-portraits">${avatar()}${icon('Link2',26)}${avatar('child')}</div>
       <h2>已绑定父母手机</h2>
@@ -163,13 +170,17 @@ function panel(role){
 function render(){
   const previous={}
   for(const el of $$('.panel')) previous[el.dataset.role]=el.querySelector('.screen').scrollTop
+  const openHistory=$$('.past[open]').map(el=>el.closest('.panel').dataset.role)
   const focused=document.activeElement
   const keepFocus=focused?.dataset.do
   const area=focused?.closest('[data-role]')?.dataset.role
   const sync=header()
   $('#stage').className=view==='both'?'both':'solo'
   $('#stage').innerHTML=`<div class="link-status">${sync}</div>${view==='both'?panel('parent')+panel('child'):panel(view)}`
-  for(const el of $$('.panel')) el.querySelector('.screen').scrollTop=previous[el.dataset.role]||0
+  for(const el of $$('.panel')){
+    if(openHistory.includes(el.dataset.role))el.querySelector('.past')?.setAttribute('open','')
+    el.querySelector('.screen').scrollTop=previous[el.dataset.role]||0
+  }
   if(keepFocus && !modal.open){
     const scope=area?$('.panel.'+area):$('#top')
     ;[...scope?.querySelectorAll('[data-do]')||[]].find(b=>b.dataset.do===keepFocus)?.focus({preventScroll:true})
@@ -177,11 +188,11 @@ function render(){
   tickDisplay()
 }
 const kinds={meal:['Utensils','用餐'],walk:['Footprints','活动'],care:['Pill','健康'],family:['Heart','家人'],other:['Clock3','其他']}
-const stat={pending:'待接受',accepted:'待完成',done:'已完成',declined:'已婉拒'}
-const finished=r=>['done','declined'].includes(r.status)
+const stat={pending:'待接受',accepted:'待完成',done:'已完成',declined:'已婉拒',expired:'已过期'}
+const finished=r=>['done','declined','expired'].includes(r.status)
 const needsAttention=()=>s.reminders.some(r=>r.status==='pending'||r.ringing)
 function upcoming(){
-  const rank=r=>r.status==='pending'?0:r.ringing?1:!finished(r)?2:3
+  const rank=r=>r.ringing?0:r.status==='pending'?1:!finished(r)?2:3
   return s.reminders.filter(r=>r.date===s.today||r.status==='pending'||r.ringing)
     .sort((a,b)=>rank(a)-rank(b)||(finished(a)?-1:1)*(M.when(a)-M.when(b)))
 }
@@ -199,6 +210,32 @@ function row(r,role,full=false){
     ${act}</div>`
 }
 const empty=t=>`<div class="empty">${icon('CalendarCheck',26)}${t}</div>`
+function parentCheckIn(){
+  const {phase,at}=s.checkIn||{}
+  const asked=phase==='asked',seen=phase==='seen'
+  const reported=s.safeAt && M.day(s.safeAt)===s.today
+  const title=asked?'我很好':reported?'已报平安':'给女儿报平安'
+  const sub=asked?'女儿在问候您':reported?(seen?'女儿已回应 · '+M.time(at):
+    waiting()?'等待同步':phase==='safe'?'等女儿回应 · '+M.time(s.safeAt):M.time(s.safeAt)):''
+  const label=icon(seen?'HeartHandshake':'Heart',24)+`<span>${title}${sub?`<small>${sub}</small>`:''}</span>`
+  const home=s.outside?(s.trip?'到家报平安':'我到家了'):'出门散步'
+  return `<div class="daily">
+    ${btn(reported&&!asked?'report':'safe',label,'safe'+(asked?' asked':''))}
+    ${btn(s.outside?'travel':'trip',icon(s.outside?'House':'Footprints',23)+home,'walk-action')}
+  </div>`
+}
+function childCheckIn(){
+  const {phase,at}=s.checkIn||{}
+  const asked=phase==='asked',safe=phase==='safe',seen=phase==='seen'
+  const text=asked?'等妈妈回应':safe?'妈妈报了平安':seen?'已回应妈妈':'给妈妈捎个问候'
+  const action=asked?'cancel-ask':safe?'ack-safe':'ask-safe'
+  const label=asked?'撤回':safe?'回个收到':seen?'再问候':'问平安'
+  return `<div class="notice checkin ${asked?'asked':safe?'safe':seen?'seen':'initial'}">
+    ${icon(asked?'Clock3':seen?'HeartHandshake':'Heart',21)}
+    <span>${text}${phase?`<time>${M.time(at)}</time>`:''}</span>
+    ${btn(action,label,'respond')}
+    </div>`
+}
 function parentHome(){
   const today=upcoming()
   const greeting = s.outside ? `<div class="greeting walk">
@@ -207,7 +244,10 @@ function parentHome(){
       ${btn('eta',icon('Clock3',19)+(s.trip?'调整时间':'约定回家'),'listen')}
     </div>` : `<div class="greeting">
       <h2>秀兰，您好</h2><p>${dateLabel()}</p>
+      <div class="greeting-actions">
       ${btn('read',icon('Volume2',20)+'听一听','listen','朗读今天的安排和留言')}
+      ${btn('large',large?'标准字':'大字','listen type-toggle','特大字模式',`aria-pressed="${large}"`)}
+      </div>
     </div>`
   return `${greeting}
     <div class="content parent-home">
@@ -215,10 +255,10 @@ function parentHome(){
         ${btn('call',icon('PhoneCall',32)+'打给女儿','dial')}
         ${btn('sos',icon('Siren',34)+'紧急求助','sos')}
       </div>
+      ${parentCheckIn()}
       ${heading(needsAttention()?'日程提醒':'今日提醒','tab:plan','全部日程'+chevron)}
       <div class="surface tasks">${today.slice(0,2).map(r=>row(r,'parent')).join('')||empty('今天没有安排')}</div>
       ${btn('letter',`${avatar('child')}<span class="letter-text"><b>女儿的留言</b><span>${esc(s.note.text)}</span></span><span class="wave">${icon('AudioLines',24)}</span>`,'letter')}
-      ${s.outside?btn('travel',icon('House',22)+(s.trip?'我到家了，报平安':'我到家了'),'safe'):btn('safe',icon('Heart',21)+(s.safeAt?'已报平安 · '+M.time(s.safeAt):'给女儿报平安'),'safe')}
     </div>`
 }
 function loc(){
@@ -230,7 +270,9 @@ function childHome(){
   const tasks=upcoming()
   const band=s.band
   const last=s.lastResult && Date.now()-s.lastResult.at<15*minutes?s.lastResult.result:''
-  const info=last || (s.note.reply?'妈妈回复 · '+s.note.reply:s.safeAt?'妈妈报了平安 · '+M.time(s.safeAt):'')
+  const latest=s.log.find(e=>['MessageCircleHeart','Heart','ShieldCheck'].includes(e.icon) && isVisible(e))
+  const reply=s.note.reply && latest?.icon==='MessageCircleHeart' && M.day(latest.at)===s.today
+  const info=reply?'妈妈回复 · '+s.note.reply:latest?.icon==='Heart'?'':last
   return `<div class="content child-home">
     <div class="person">${avatar()}<div class="who"><div><h2>妈妈</h2><span class="loc">${icon('MapPin',14)}${loc()}</span></div>
       <small>${!s.share.health?'手环数据未分享':band.online?icon('Watch',15)+'手环在线 <em></em>'+icon('BatteryMedium',18)+' '+band.battery+'%':'手环已离线'}</small>
@@ -238,6 +280,7 @@ function childHome(){
     ${s.trip && (!s.share.location||!s.band.online||s.trip.late)?
       btn(s.trip.late?'call':'tab:feed',icon(s.trip.late?'PhoneCall':'Clock3',18)+(s.trip.late?'还没收到回家消息，打给妈妈':'约定 '+M.time(s.trip.until)+' 回家')+chevron,'notice'+(s.trip.late?' late':'')):
       info?btn('tab:feed',icon('Heart',17)+esc(info)+chevron,'notice'):''}
+    ${childCheckIn()}
     ${s.outside && s.share.location?mapCard():camera()}
     ${heading('健康概览','health','查看详情'+chevron)}
     ${metrics('child')}
@@ -284,15 +327,18 @@ function page(role,tab){
   if(tab==='plan'){
     const list=s.reminders.slice().sort((a,b)=>M.when(a)-M.when(b))
     const dates=[...new Set(list.map(r=>r.date))]
+    const past=dates.filter(date=>date<s.today).reverse()
+    const group=date=>heading(date===s.today?'今天 · '+humanDate(date):humanDate(date))+`<div class="surface tasks">${list.filter(r=>r.date===date).map(r=>row(r,role,true)).join('')}</div>`
     html=`<p class="hint">${p?'点开日程，可以稍后提醒或婉拒邀请。':'发给妈妈的日程，经她接受后才会按时提醒。'}</p>`+
-      (dates.map(date=>heading(date===s.today?'今天 · '+humanDate(date):humanDate(date))+`<div class="surface tasks">${list.filter(r=>r.date===date).map(r=>row(r,role,true)).join('')}</div>`).join('')||empty('还没有日程'))+
+      (dates.filter(date=>date>=s.today).map(group).join('')||empty('还没有新日程'))+
+      (past.length?`<details class="past"><summary>过往日程 · ${list.filter(r=>r.date<s.today).length} 条</summary>${past.map(group).join('')}</details>`:'')+
       '<p class="hint">演示页面打开时显示到点提醒，关闭页面后没有系统通知。</p>'
   }
   if(tab==='me'){
     html=`<div class="profile">${avatar()}<div><h2>林秀兰</h2><p>我的家人 · 女儿陈悦</p></div></div>
     ${heading('分享给女儿')}
     <div class="surface switches">${Object.entries(M.fields).map(([k,label])=>btn('share:'+k,icon(({camera:'Video',location:'MapPin',health:'Watch'})[k],24)+label+`<span class="switch"></span>`,'switch-row','',`role="switch" aria-checked="${s.share[k]}"`)).join('')}</div>
-    <p class="hint">可单独关闭每项分享。求助消息仍会送到女儿端。</p>
+    <p class="hint">每项分享都可以单独关闭。双方连上后，仍可报平安、发起模拟求助。</p>
     ${btn('pair',icon(pair.role?'Link2':'ScanLine',24)+(pair.bound?'家庭绑定 · 管理连接':pair.role?'已配对 · 管理连接':lan?'分享房间码':'与子女扫码配对'),'action secondary')}
     ${heading('使用习惯')}
     <div class="surface">${btn('large',icon('Type',23)+'特大字模式<span class="switch"></span>','switch-row','',`role="switch" aria-checked="${large}"`)}</div>
@@ -331,9 +377,10 @@ function health(role){
 function alertView(role){
   const p=role==='parent', a=s.alert
   const check=a.phase==='check', taken=a.phase==='taken'
+  const privateBand=!p&&!s.share.health&&['watch','pulse'].includes(a.kind)
   const title=p?(check?'您还好吗？':taken?'女儿已接手':waiting()?'求助待同步':'已向女儿求助'):
-    (a.kind==='pulse'&&!s.share.health?'手环安全提醒':a.kind==='sos'?'妈妈发来求助':M.labels[a.kind])
-  const reason={sos:'父母端 · 一键求助',watch:'手环 · 按键求助',radar:'卫生间雷达 · 疑似跌倒',pulse:(!p&&!s.share.health)?'手环 · 请联系妈妈':'手环 · 心率 126 次/分'}[a.kind]
+    (privateBand?'手环安全提醒':a.kind==='sos'?'妈妈发来求助':M.labels[a.kind])
+  const reason=privateBand?'手环 · 请联系妈妈':{sos:'父母端 · 一键求助',watch:'手环 · 按键求助',radar:'卫生间雷达 · 疑似跌倒',pulse:'手环 · 心率 126 次/分'}[a.kind]
   const place=a.outside?(p||s.share.location?(s.band.online?'榕荫公园东门 · 示意':'手环离线，位置待更新'):'位置未分享'):(p||s.share.location?'家中':'位置未分享')
   const msg=p?(waiting()?'子女端未连接，请直接用电话联系家人。':check?'如未回应，将自动向女儿求助。':taken?'女儿正在处理，您也可以打给她。':'等待女儿接手，请留意来电。'):
     (check?'正在询问妈妈，未回应将升级为求助。':taken?'你已接手。请联系妈妈，确认情况后再结束。':'还没有人接手，请尽快联系妈妈。')
@@ -399,6 +446,15 @@ function show(name,arg,role,refresh=false){
   let title='',html=''
   switch(name){
     case 'scene':title='场景演示'; html=sceneList(); break
+    case 'report':{
+      if(!s.safeAt || s.checkIn?.phase==='asked'){modal.close();return}
+      title='今天的平安消息'
+      const line=s.checkIn?.phase==='seen'?'女儿在 '+M.time(s.checkIn.at)+' 回了「收到」。':
+        waiting()?'还没有连上女儿的手机。连上后会自动同步。':s.checkIn?.phase==='safe'?'正在等女儿回应。':'可以再给女儿报个平安。'
+      html=`<div class="summary"><b>${M.time(s.safeAt)} 已报平安</b><p>${line}</p></div>
+        ${btn('safe','再报一次平安','action primary')}${btn('close','返回','action secondary')}`
+      break
+    }
     case 'trip':
       title='出门散步'
       html=`<p>可以告诉女儿您预计半小时后回家。到时如果还没报平安，安伴会提醒女儿联系您。</p>
@@ -424,6 +480,7 @@ function show(name,arg,role,refresh=false){
       <b>04　散步约定</b><p>父母端「我的」可选择出门散步，告诉女儿预计回家的时间。也可以在场景里模拟超时，试试延后约定和到家报平安。</p>
       <b>05　妈妈决定分享什么</b><p>父母端「我的」可以分别暂停画面、位置和健康数据。扫码配对时，子女手机只接收允许分享的演示内容。</p>
       <b>06　两台手机配对</b><p>点顶部「配对」，子女出示配对码，父母扫码同意。核对数字后由子女确认。双方都选择长期绑定，刷新、解锁回到页面或重开后就会自动尝试连接。请用原浏览器并保留站点数据。点「已连接」或「已绑定」可以解除绑定。</p>
+      <b>07　问声平安</b><p>女儿点「问平安」，妈妈点「我很好」。女儿再点「回个收到」，妈妈就能看到回应时间。妈妈也可以主动报平安。报平安不会结束散步约定。</p>
       <p class="hint">${lan?'当前是局域网房间，关闭服务后数据清空。':pair.role?'配对时以父母手机的记录为准。':canSave?'同一浏览器内保存演示记录。可打开两个标签页分别操作。':'当前浏览器未允许保存，刷新即清空。'}设备、通话、地图和求助均为模拟，不能用于医疗或救援。朗读取决于浏览器的中文语音支持。</p></div>
       ${pair.role?btn('pair','管理配对','action primary'):btn('scene','选择场景','action primary')+btn('reset','重置演示','action secondary')}`
       break
@@ -495,7 +552,9 @@ function read(noteOnly){
   if(!window.speechSynthesis || !window.SpeechSynthesisUtterance) return toast('此浏览器暂不支持朗读')
   const today=upcoming().filter(r=>!finished(r)).map(r=>(r.date===s.today?'':humanDate(r.date))+r.time+'，'+r.title+(r.status==='pending'?'，等待您接受':'')).join('。')
   stopSpeech()
-  const utter=new SpeechSynthesisUtterance((noteOnly?'':'秀兰，您好！今天是'+dateLabel()+'。'+(today?'日程提醒，'+today:'今天没有待办日程')+'。')+'女儿留言，'+s.note.text)
+  const extra=s.checkIn?.phase==='asked'?'女儿在问候您，点我很好就能报平安。':
+    s.checkIn?.phase==='seen'?'女儿已经回应您的平安消息。':''
+  const utter=new SpeechSynthesisUtterance((noteOnly?'':'秀兰，您好！今天是'+dateLabel()+'。'+extra+(today?'日程提醒，'+today:'今天没有待办日程')+'。')+'女儿留言，'+s.note.text)
   utter.lang='zh-CN'
   utter.rate=.86
   utter.onerror=()=>toast('朗读不可用，请检查浏览器中文语音设置')
@@ -516,7 +575,7 @@ document.addEventListener('click',e=>{
   const role=el.closest('[data-role]')?.dataset.role || (modal.open && detail?.role) || (view==='child'?'child':'parent')
   const al=s.alert, c=s.call
   if(pair.role==='child' && act==='scene')return toast('配对期间，请在父母手机上选择场景')
-  if(['scene','help','reset','camera','map','health','task','letter','write','add','remove','radar-info','door-info','resolve-check','trip','eta'].includes(act)){
+  if(['scene','help','reset','camera','map','health','task','letter','write','add','remove','radar-info','door-info','resolve-check','trip','eta','report'].includes(act)){
     return show(act,arg,role)
   }
   if(act==='read-note') return read(true)
@@ -531,14 +590,21 @@ document.addEventListener('click',e=>{
       return navigate(role,'home')
     case 'close':return
     case 'read':return read(false)
-    case 'large': large=!large;render();return
+    case 'large':
+      large=!large
+      try{localStorage.setItem(typeKey,large?'1':'0')}catch{toast('浏览器无法保存字号，本页仍可使用')}
+      render()
+      return
     case 'confirm-reset':
       if(pair.role)return toast('请先断开配对再重置演示')
       tabs.parent=tabs.child='home'
-      large=false;stopSpeech()
+      stopSpeech()
       topOf('parent');topOf('child')
       return command('RESET',{},'演示已重置')
-    case 'safe':return command('SAFE',{},'已向女儿报平安')
+    case 'safe':return command('SAFE',{},'已报平安，等女儿回应')
+    case 'ask-safe':return command('ASK_SAFE',{id:s.checkIn?.id??0,date:s.today},'已问候妈妈')
+    case 'cancel-ask':return command('CANCEL_ASK',{id:s.checkIn?.id},'已撤回问候')
+    case 'ack-safe':return command('ACK_SAFE',{id:s.checkIn?.id},'已告诉妈妈，您收到了')
     case 'call':return command('CALL',{by:role})
     case 'answer':return command('ANSWER',{id:c?.id,by:role})
     case 'hang':return command('HANG',{id:c?.id,by:role})
@@ -639,6 +705,7 @@ if(lan){
 } else {
   save()
   window.addEventListener('storage',e=>{
+    if(e.key===typeKey){large=e.newValue==='1';render()}
     if(pair.role!=='child'&&e.key===storageKey){const data=saved(); if(data)update(data)}
   })
   send({type:'TICK'})

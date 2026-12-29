@@ -33,14 +33,15 @@
       band:{online:true, updated:now, steps:3680, pulse:76, oxygen:98, battery:86},
       note:{id:4, text:'妈，周末回来陪您吃饭！', reply:'', at:now-3*minutes},
       log:[{id:5, at:now-3*minutes, text:'女儿送来一条留言', icon:'Mail'}],
-      read:5, lastResult:null, safeAt:0
+      read:5, lastResult:null, safeAt:0, checkIn:null
     }
   }
   function reduce(s,a,now=Date.now()) {
     if (!a || typeof a.type !== 'string') return s
     if (a.type==='RESET') return create(now)
     const x = {...s}
-    const currentSteps = day(s.band.updated)===day(now) ? s.band.steps : 0
+    const today=day(now)
+    const currentSteps = day(s.band.updated)===today ? s.band.steps : 0
     function log(text,icon='Bell',tag='') {
       x.log = [{id:++x.seq, at:now, text, icon, tag},...x.log].slice(0,60)
     }
@@ -54,13 +55,25 @@
       x.lastResult = null
       log(labels[kind] + (kind==='radar'?' · 等待本人回应':' · 等待家人接手'),'Siren',kind==='pulse'?'health':'')
     }
+    function reportSafe(message) {
+      // A new report supersedes even an unacknowledged report at the same time.
+      x.safeAt=now
+      x.checkIn={id:++x.seq,phase:'safe',at:now}
+      log(message,'Heart')
+    }
     const al=s.alert, call=s.call
     const matches = al && a.id===al.id
     const text=typeof a.text==='string'?a.text.trim():''
     switch(a.type) {
       case 'TICK': {
         let changed=false
-        if (day(now)!==s.today) {x.today=day(now); changed=true}
+        if (today!==s.today) {x.today=today; changed=true}
+        // A foreground action may precede the first tick after midnight.
+        if ((s.safeAt && day(s.safeAt)!==today) || (s.checkIn && day(s.checkIn.at)!==today)) {
+          x.checkIn=null
+          x.safeAt=0
+          changed=true
+        }
         if(s.trip && !s.trip.late && now>=s.trip.until) {
           x.trip={...s.trip,late:true}
           log('已到约定时间，还未收到回家消息，请联系妈妈','Clock3')
@@ -76,10 +89,14 @@
           x.call=null
           changed=true
         }
-        const due = s.reminders.filter(r=>r.status==='accepted' && !r.ringing && r.date===x.today && when(r)<=now)
-        if (due.length) {
-          x.reminders=s.reminders.map(r=>due.includes(r)?{...r,ringing:true}:r)
-          for (const r of due) log('提醒时间到了 · '+r.title,'AlarmClock')
+        for (const [i,r] of s.reminders.entries()) {
+          if(r.status!=='pending' && r.status!=='accepted') continue
+          const expired=r.date<today
+          const due=r.status==='accepted' && !r.ringing && r.date===today && when(r)<=now
+          if(!expired && !due) continue
+          if(x.reminders===s.reminders) x.reminders=s.reminders.slice()
+          x.reminders[i]=expired?{...r,status:'expired',ringing:false}:{...r,ringing:true}
+          if(due) log('提醒时间到了 · '+r.title,'AlarmClock')
           changed=true
         }
         if(s.band.online && now-s.band.updated>=minutes){
@@ -99,15 +116,15 @@
           typeof r.date!=='string' || typeof r.time!=='string' ||
           !/^\d{4}-\d\d-\d\d$/.test(r.date) || !/^\d\d:\d\d$/.test(r.time) ||
           !Number.isFinite(when(r)) || day(when(r))!==r.date || time(when(r))!==r.time ||
-          r.date<day(now) || s.reminders.length>=80) return s
+          r.date<today || s.reminders.length>=80) return s
         x.reminders=[r,...s.reminders]
         log((r.by==='child'?'女儿发来提醒 · ':'妈妈添加日程 · ')+r.title,'CalendarPlus')
         break
       }
       case 'PLAN': {
         const r = s.reminders.find(item=>item.id===a.id)
-        const valid = {pending:['accept','decline','remove'],accepted:['done','later','remove'],done:['remove'],declined:['remove']}
-        if (!r || !valid[r.status]?.includes(a.op)) return s
+        const valid = {pending:['accept','decline','remove'],accepted:['done','later','remove'],done:['remove'],declined:['remove'],expired:['remove']}
+        if (!r || !valid[r.status]?.includes(a.op) || (r.date<today && a.op!=='remove')) return s
         const next={...r,ringing:false}
         if(a.op==='later'){
           const t = Math.max(now,when(r))+10*minutes
@@ -127,10 +144,24 @@
         x.note={...s.note,reply:text}
         log('妈妈回复 · '+text,'MessageCircleHeart')
         break
+      case 'ASK_SAFE':
+        if(al || (a.by!==undefined && a.by!=='child') || a.date!==today || s.today!==today ||
+          a.id!==(s.checkIn?.id??0) || (s.checkIn && s.checkIn.phase!=='seen')) return s
+        x.checkIn={id:++x.seq,phase:'asked',at:now}
+        log('女儿想请妈妈报个平安','Heart')
+        break
+      case 'CANCEL_ASK':
+      case 'ACK_SAFE': {
+        const cancel=a.type==='CANCEL_ASK'
+        if(al || (a.by!==undefined && a.by!=='child') || !s.checkIn || s.checkIn.id!==a.id ||
+          day(s.checkIn.at)!==today || s.checkIn.phase!==(cancel?'asked':'safe')) return s
+        x.checkIn=cancel?null:{id:a.id,phase:'seen',at:now}
+        log(cancel?'女儿已撤回平安问候':'女儿已回应妈妈的平安消息','Heart')
+        break
+      }
       case 'SAFE':
-        if(al) return s
-        x.safeAt=now
-        log('妈妈报平安了 · 我很好，放心吧','Heart')
+        if(al || (a.by!==undefined && a.by!=='parent')) return s
+        reportSafe('妈妈报平安了 · 我很好，放心吧')
         break
       case 'SHARE':
         if(!Object.hasOwn(fields,a.key) || typeof a.value!=='boolean' || s.share[a.key]===a.value) return s
@@ -141,10 +172,7 @@
         if(al || typeof a.out!=='boolean' || s.outside===a.out) return s
         x.outside=a.out
         x.trip=a.out && a.agree ? {until:now+30*minutes,late:false}:null
-        if(!a.out && s.trip) {
-          x.safeAt=now
-          log('散步约定结束 · 妈妈已报平安','Heart')
-        }
+        if(!a.out && s.trip) reportSafe('散步约定结束 · 妈妈已报平安')
         if(x.trip) log('妈妈约定 '+time(x.trip.until)+' 回家','Clock3')
         if(s.band.online) x.band={...s.band,pulse:a.out?94:78,steps:currentSteps+(a.out?680:840),updated:now}
         log(a.out?'妈妈出门散步了':'妈妈已回家',a.out?'Footprints':'House','location')

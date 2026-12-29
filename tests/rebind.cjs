@@ -115,12 +115,17 @@ async function run(){
 
     await parent.reload({timeout:45000})
     await ready(parent,child)
+    await tap(child,'ask-safe')
+    await text(parent,'.daily .safe','我很好')
     await tap(parent,'safe')
     await text(child,'.notice','报了平安')
     await child.reload({timeout:45000})
     await ready(parent,child)
     await text(child,'.notice','报了平安')
-    console.log('PASS parent refresh, live update, child refresh and snapshot recovery')
+    await text(parent,'.daily .safe','等女儿回应')
+    await tap(child,'ack-safe')
+    await text(parent,'.daily .safe','女儿已回应')
+    console.log('PASS parent refresh, two-way check-in, child refresh and explicit acknowledgement')
 
     // Simulate suspension and BFCache return without clearing the current document.
     await transition(child,'pagehide')
@@ -159,6 +164,9 @@ async function run(){
       await Promise.all([status(child,'child',false),status(parent,'parent',false)])
       await child.locator('.await-family').waitFor()
       assert.equal(await child.locator('.camera,.metrics,.map,.dock').count(),0)
+      await tap(parent,'report')
+      await tap(parent,'safe')
+      await text(parent,'.daily .safe','等待同步')
       await tap(parent,'sos')
       await text(parent,'.incident','求助待同步')
       await c.setOffline(false)
@@ -167,6 +175,9 @@ async function run(){
       await parent.locator('.incident.taken').waitFor()
       await tap(parent,'resolve')
       await child.locator('.person').waitFor()
+      await text(parent,'.daily .safe','等女儿回应')
+      await tap(child,'ack-safe')
+      await text(parent,'.daily .safe','女儿已回应')
       console.log('PASS network interruption, cleared child view, automatic return and outstanding simulated SOS')
     }
 

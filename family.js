@@ -35,7 +35,7 @@
   function reminder(r) {
     return shape(r,['id','title','kind','time','date','by','status'],['ringing']) &&
       role(r.by) && text(r.title,30) && kinds.includes(r.kind) && date(r.date) && time(r.time) &&
-      ['accepted','pending','declined','done'].includes(r.status) &&
+      ['accepted','pending','declined','done','expired'].includes(r.status) &&
       (!own(r,'ringing') || (bool(r.ringing) && (!r.ringing || r.status==='accepted')))
   }
   function event(e) {
@@ -45,6 +45,11 @@
   function call(c) {
     return c===null || (shape(c,['id','by','at','phase'],['start']) && timestamp(c.at) && role(c.by) &&
       (c.phase==='talk' ? timestamp(c.start) : c.phase==='ring' && !own(c,'start')))
+  }
+  function checkIn(c,safeAt) {
+    if(c===null) return true
+    return shape(c,['id','at','phase']) && timestamp(c.at) &&
+      (c.phase==='asked' || (c.phase==='safe' && c.at===safeAt) || (c.phase==='seen' && safeAt!==0))
   }
   function alert(a) {
     return a===null || (shape(a,['id','kind','phase','at','outside'],['urgent','taken']) &&
@@ -61,8 +66,9 @@
   }
   function valid(s) {
     if(!shape(s,['v','seq','today','reminders','alert','call','outside','trip','share','band',
-      'note','log','read','lastResult','safeAt']) || s.v!==1 || !id(s.seq) || !int(s.read,s.seq) ||
+      'note','log','read','lastResult','safeAt'],['checkIn']) || s.v!==1 || !id(s.seq) || !int(s.read,s.seq) ||
       !date(s.today) || !timestamp(s.safeAt) || !bool(s.outside)) return false
+    if(own(s,'checkIn') && !checkIn(s.checkIn,s.safeAt)) return false
     const {share,note,trip,lastResult}=s
     if(!shape(share,['health','location','camera']) || !Object.values(share).every(bool) ||
       !band(s.band,share) || !call(s.call) || !alert(s.alert) ||
@@ -74,7 +80,7 @@
     if(lastResult!==null && !(shape(lastResult,['at','result']) && timestamp(lastResult.at) &&
       ['妈妈说“我没事”','女儿已确认安全'].includes(lastResult.result))) return false
     if(!list(s.reminders,80,reminder) || !list(s.log,60,e=>event(e) && (!e.tag || share[e.tag]))) return false
-    const ids=[note,...s.reminders,...s.log,s.call,s.alert].filter(Boolean).map(x=>x.id)
+    const ids=[note,...s.reminders,...s.log,s.call,s.alert,s.checkIn].filter(Boolean).map(x=>x.id)
     return ids.every(n=>id(n) && n<=s.seq) && new Set(ids).size===ids.length
   }
 
@@ -94,6 +100,7 @@
       log:s.log.filter(e=>!e.tag || s.share[e.tag]).map(e=>({...e})),
       reminders:s.reminders.map(r=>({...r}))
     }
+    if(s.checkIn) out.checkIn={...s.checkIn}
     return valid(out)?out:null
   }
 
@@ -115,6 +122,16 @@
         break
       case 'NOTE':
         if(has('text') && text(a.text,60)) return {type,text:a.text.trim()}
+        break
+      case 'ASK_SAFE':
+        if(!s.alert && has('id','date') && int(a.id,s.seq) && date(a.date) && a.date===s.today &&
+          a.id===(s.checkIn?.id??0) && (!s.checkIn || s.checkIn.phase==='seen'))
+          return {type,id:a.id,date:a.date}
+        break
+      case 'CANCEL_ASK':
+      case 'ACK_SAFE':
+        if(!s.alert && target(s.checkIn) && s.checkIn.phase===(type==='CANCEL_ASK'?'asked':'safe'))
+          return {type,id:a.id}
         break
       case 'READ':
         if(has()) return {type}

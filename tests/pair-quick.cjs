@@ -10,7 +10,7 @@ let calls=0
 const scenario=(p,a)=>p.locator('[data-pair="'+a+'"]:visible').first().click()
 const tap=(p,a)=>p.locator('button[data-do="'+a+'"]:visible').first().click()
 const step=(p,s)=>p.locator('#pairing[open][data-step="'+s+'"]').waitFor({timeout:25000})
-const shot=(p,f)=>shots?p.screenshot({path:path.resolve(__dirname,'../../anban-qa/qr-'+f+'.png')}):null
+const shot=(p,f)=>shots?p.screenshot({path:path.resolve(__dirname,'../test-results/qr-'+f+'.png')}):null
 const waitConnected=p=>p.waitForFunction(()=>window.AnbanPair?.connected,null,{timeout:22000})
 const key='anban.family.v1'
 async function check(p){
