@@ -77,17 +77,21 @@ flowchart TB
 
 ```sh
 node tools/export.cjs
-node --test tests/*.test.cjs
 ```
 
-[自动检查](https://github.com/khalilyong221/anban-care/actions/workflows/check.yml)在推送到主分支或提交拉取请求时运行。单元测试只使用 Node 内置模块，局域网测试在本机创建临时服务。
-
-以下浏览器测试还需安装 Chrome 和 Playwright，最后三项会联系公共配对服务。
+[自动检查](https://github.com/khalilyong221/anban-care/actions/workflows/check.yml)在推送到主分支或提交拉取请求时运行。完整测试需要 Node.js 24、npm 和 Chrome。`npm ci` 按锁文件安装 Playwright 供二维码和页面测试使用。局域网测试在本机创建临时服务。
 
 ```sh
-npm install --no-save --package-lock=false playwright
+npm ci --ignore-scripts
+npm test
+npm run export
+npm run test:daily
+```
+
+以下是其他浏览器回归测试，最后三项会联系公共配对服务。
+
+```sh
 node tests/daily.cjs
-node tests/daily.cjs --export
 node tests/interface.cjs
 node tests/room-browser.cjs
 node tests/direct.cjs

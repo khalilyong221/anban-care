@@ -20,7 +20,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - name: 准备二维码与页面测试环境
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          command -v google-chrome || ./node_modules/.bin/playwright install --with-deps chrome
       - name: 测试日程、家庭同步、配对、局域网服务和离线导出
-        run: node --test tests/*.test.cjs
+        run: npm test
       - name: 生成单文件体验版
-        run: node tools/export.cjs
+        run: npm run export
+      - name: 验证单文件中的双向报平安、隐私、跨日和字号
+        run: npm run test:daily
