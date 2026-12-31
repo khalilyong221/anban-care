@@ -48,7 +48,12 @@
     return events
   }
   function create({url,registration,changed=()=>{},getState}){
-    let busy=false, error='', chain=Promise.resolve(), retry, retries=0, lastStatus=''
+    let busy=false, error='', chain=Promise.resolve(), retry, retries=0, lastStatus='', parked=false
+    // During page teardown Chrome may already report "denied" or stop
+    // exposing storage while the peer connection is being parked. This
+    // lifecycle transition must never revoke the user's push subscription.
+    window.addEventListener('pagehide',()=>{parked=true})
+    window.addEventListener('pageshow',()=>{parked=false})
     const base=(url||'').replace(/\/+$/,'')
     function read(){
       try{
@@ -116,7 +121,8 @@
       chain=next.catch(()=>{})
       return next
     }
-    async function retire(r){
+    async function retire(r,explicit=false){
+      if(!explicit && (parked || (window.document?.hidden && permission()!=='granted')))return false
       // First stop producing events. Keep a tombstone until BOTH the push
       // provider and our scheduler have removed this device, even across reloads.
       write({key:r.key,kinds:[],removing:true})
@@ -159,11 +165,11 @@
       write(r)
     }
     async function reconcile(kinds){
-      if(isolated())return false
+      if(parked || isolated())return false
       let r=read()
       const binding=B.read()
       if(r && (expired(r,binding) || r.group!==await group(binding,r.key))){
-        await retire(r)
+        if(await retire(r)===false)return false
         r=null
       }
       if(!kinds && !r)return
@@ -221,7 +227,7 @@
     const refresh=()=>queue(()=>reconcile())
     const disable=()=>queue(async()=>{
       const r=read()
-      if(r)await retire(r)
+      if(r)await retire(r,true)
     },true)
     const test=()=>queue(async()=>{
       const r=read()
@@ -229,10 +235,10 @@
       await api('test',{key:r.key})
     },true)
     function sync(){
-      if(isolated() || !read())return Promise.resolve()
+      if(parked || isolated() || !read())return Promise.resolve()
       return queue(async()=>{
         const r=read(), b=B.read()
-        if(!r || isolated())return false
+        if(parked || !r || isolated())return false
         if(expired(r,b))return retire(r)
         if(!r.registered)return false
         return upload(r,b)

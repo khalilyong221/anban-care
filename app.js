@@ -693,7 +693,6 @@ pair.init({
     }
     view=role
     render()
-    mobile.sync()
   },
   start(role,shared,restoring){
     if(modal.open)modal.close()

@@ -65,10 +65,27 @@ function phone(binding=null){
     changed:()=>state.changed?.()
   })
   state.connect=()=>{navigator.onLine=true;return handlers.online()}
-  Object.assign(state,{navigator,context})
+  Object.assign(state,{navigator,context,handlers})
   state.restart()
   return state
 }
+
+test('关页时短暂读不到权限不会注销推送，重新打开后仍可处理真实撤权',async()=>{
+  const p=phone(parent)
+  await p.client.enable(kinds)
+  p.handlers.pagehide?.()
+  p.permission='denied'
+  await p.client.sync()
+  await p.client.refresh()
+  assert.equal(p.calls('unregister').length,0)
+  p.permission='granted'
+  p.handlers.pageshow?.()
+  await p.client.refresh()
+  assert.ok(p.client.status().enabled)
+  p.permission='denied'
+  await p.client.refresh()
+  assert.equal(p.calls('unregister').length,1)
+})
 
 test('未授权不联网或弹窗，显式点击后才申请权限，拒绝后不产生订阅',async()=>{
   const p=phone()
