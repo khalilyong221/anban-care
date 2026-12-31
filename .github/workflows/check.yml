@@ -28,5 +28,9 @@ jobs:
         run: npm test
       - name: 生成单文件体验版
         run: npm run export
+      - name: 打包通知服务并检查关页推送与离线启动
+        run: |
+          node tools/build-relay.cjs
+          node tests/mobile-browser.cjs
       - name: 验证单文件中的双向报平安、隐私、跨日和字号
         run: npm run test:daily

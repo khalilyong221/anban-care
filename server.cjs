@@ -5,9 +5,10 @@ const path = require('node:path')
 const os = require('node:os')
 const { randomBytes } = require('node:crypto')
 
-const staticPaths = /^\/(?:(?:app|icons|model|lan|qr|family|direct|quick|binding|link|pair)\.js|vendor\/(?:qrcode|jsQR|peerjs\.min)\.js|style\.css|index\.html|assets\/[\w-][\w.-]*\.(?:svg|webp|png|jpg|jpeg|ico))$/
+const staticPaths = /^\/(?:(?:app|icons|model|lan|qr|family|direct|quick|binding|link|pair|mobile|notify|sw)\.js|manifest\.webmanifest|vendor\/(?:qrcode|jsQR|peerjs\.min)\.js|style\.css|index\.html|assets\/[\w-][\w.-]*\.(?:svg|webp|png|jpg|jpeg|ico))$/
 const types = {
   '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp',
   '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.ico': 'image/x-icon'
 }

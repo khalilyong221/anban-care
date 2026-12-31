@@ -1,0 +1,21 @@
+name: 安伴到期提醒
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: anban-reminders
+  cancel-in-progress: false
+jobs:
+  reminders:
+    if: github.repository == 'khalilyong221/anban-care'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: 处理已到时间的日程和晚归提醒
+        run: |
+          curl --silent --show-error --fail --max-time 30 --retry 1 \
+            -H 'Content-Type: application/json' --data '{}' \
+            https://anban-care-push.khalilzheng.chatgpt.site/v1/tick | jq -e '.ok == true'
+        shell: bash

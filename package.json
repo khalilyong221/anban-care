@@ -10,6 +10,8 @@
     "test:daily": "node tests/daily.cjs --export"
   },
   "devDependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
+    "esbuild": "0.28.2",
     "playwright": "1.62.1"
   }
 }

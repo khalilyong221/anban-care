@@ -1,7 +1,7 @@
 ;(function () {
 'use strict'
 const M = window.AnbanModel, lan = window.AnbanLan, pair = window.AnbanPair
-let localBeforePair
+let localBeforePair, mobile, pendingPlan=false
 const storageKey = 'anban.family.v1'
 const typeKey = 'anban.large.v1'
 const $ = s => document.querySelector(s)
@@ -52,6 +52,7 @@ function update(next){
   if(urgent && modal.open) modal.close()
   if(!old.trip?.late && s.trip?.late) toast('已到约定的回家时间，请家人联系确认')
   if(urgent) {
+    mobile?.close()
     if($('#pairing').open) pair.dismiss()
     tabs.parent=tabs.child='home'
     stopSpeech()
@@ -67,6 +68,7 @@ function update(next){
   if(old.alert && !s.alert && s.lastResult) toast(s.lastResult.result)
   render()
   if(pair.role==='parent')pair.publish(s)
+  mobile?.sync()
   if(urgent) $$('.screen').forEach(el=>el.scrollTop=0)
   if(modal.open && detail && !['add','write'].includes(detail.name)) show(detail.name,detail.arg,detail.role,true)
 }
@@ -129,7 +131,7 @@ function header(){
   $('#top').innerHTML=`<div class="bar ${pair.role?'paired':''}">
     <div class="brand"><img alt="" width="38" height="38" src="assets/mark.svg">安伴<span>家庭照护</span></div>
     <nav class="views" aria-label="选择体验视角">${choices}</nav>
-    <div class="tools">${pairing}${pair.role==='child'?'':btn('scene',icon('Play',16)+'<span>场景演示</span>'+icon('ChevronDown',16),'scenario','场景演示')}
+    <div class="tools">${btn('mobile',icon('Bell',19)+'<span>安装与通知</span>','mobile-trigger','安装与通知')}${pairing}${pair.role==='child'?'':btn('scene',icon('Play',16)+'<span>场景演示</span>'+icon('ChevronDown',16),'scenario','场景演示')}
     ${pair.role?'':round('reset','RotateCcw','重置演示','reset')}${round('help','CircleHelp','使用说明','help')}</div>
     </div>`
   const state=lan?({connecting:'连接房间中',online:'局域网已连接',offline:'连接中断 · 操作暂停'})[status]:canSave?'本地同步':'本页演示'
@@ -332,7 +334,7 @@ function page(role,tab){
     html=`<p class="hint">${p?'点开日程，可以稍后提醒或婉拒邀请。':'发给妈妈的日程，经她接受后才会按时提醒。'}</p>`+
       (dates.filter(date=>date>=s.today).map(group).join('')||empty('还没有新日程'))+
       (past.length?`<details class="past"><summary>过往日程 · ${list.filter(r=>r.date<s.today).length} 条</summary>${past.map(group).join('')}</details>`:'')+
-      '<p class="hint">演示页面打开时显示到点提醒，关闭页面后没有系统通知。</p>'
+      btn('mobile',icon('Bell',20)+'设置锁屏提醒','action secondary')
   }
   if(tab==='me'){
     html=`<div class="profile">${avatar()}<div><h2>林秀兰</h2><p>我的家人 · 女儿陈悦</p></div></div>
@@ -341,13 +343,15 @@ function page(role,tab){
     <p class="hint">每项分享都可以单独关闭。双方连上后，仍可报平安、发起模拟求助。</p>
     ${btn('pair',icon(pair.role?'Link2':'ScanLine',24)+(pair.bound?'家庭绑定 · 管理连接':pair.role?'已配对 · 管理连接':lan?'分享房间码':'与子女扫码配对'),'action secondary')}
     ${heading('使用习惯')}
+    ${btn('mobile',icon('Bell',23)+'安装与通知','action secondary')}
     <div class="surface">${btn('large',icon('Type',23)+'特大字模式<span class="switch"></span>','switch-row','',`role="switch" aria-checked="${large}"`)}</div>
     ${btn(s.outside?'travel':'trip',icon(s.outside?'House':'Footprints')+(s.outside?'我回家了':'我要出门散步'),'action secondary')}
     ${btn('call',icon('PhoneCall')+'打给女儿','action primary')}`
   }
   if(tab==='health') html=health(role)
   if(tab==='devices'){
-    html=`<div class="surface device-list">${device(pair.role?'Link2':'QrCode',pair.role?'已与父母端配对':lan?'分享局域网房间':'扫码配对',pair.role?'正在同步 · 管理连接':'让另一台手机也能同步','pair')}</div>
+    html=`<div class="surface device-list">${device(pair.role?'Link2':'QrCode',pair.role?'已与父母端配对':lan?'分享局域网房间':'扫码配对',pair.role?'正在同步 · 管理连接':'让另一台手机也能同步','pair')}
+      ${device('Bell','安装与通知','添加到桌面，设置锁屏提醒','mobile')}</div>
       ${heading('家中设备','camera','查看客厅'+chevron)}${camera()}
       <div class="surface device-list">
       ${device('Video','客厅摄像头',s.share.camera?'已授权模拟画面':'妈妈已暂停分享','camera')}
@@ -382,7 +386,7 @@ function alertView(role){
     (privateBand?'手环安全提醒':a.kind==='sos'?'妈妈发来求助':M.labels[a.kind])
   const reason=privateBand?'手环 · 请联系妈妈':{sos:'父母端 · 一键求助',watch:'手环 · 按键求助',radar:'卫生间雷达 · 疑似跌倒',pulse:'手环 · 心率 126 次/分'}[a.kind]
   const place=a.outside?(p||s.share.location?(s.band.online?'榕荫公园东门 · 示意':'手环离线，位置待更新'):'位置未分享'):(p||s.share.location?'家中':'位置未分享')
-  const msg=p?(waiting()?'子女端未连接，请直接用电话联系家人。':check?'如未回应，将自动向女儿求助。':taken?'女儿正在处理，您也可以打给她。':'等待女儿接手，请留意来电。'):
+  const msg=p?(waiting()?'尚未确认家人收到求助，请直接打电话。':check?'如未回应，将自动向女儿求助。':taken?'女儿正在处理，您也可以打给她。':'等待女儿接手，请留意来电。'):
     (check?'正在询问妈妈，未回应将升级为求助。':taken?'你已接手。请联系妈妈，确认情况后再结束。':'还没有人接手，请尽快联系妈妈。')
   const resolve=btn('resolve',icon('ShieldCheck')+(p?'我没事，结束求助':'已联系，确认安全'),'action '+(p?'secondary':'primary'))
   return `<div class="incident content ${taken?'taken':''}">
@@ -396,7 +400,7 @@ function alertView(role){
     </div>
     ${p?(check?btn('escalate','我需要帮助','action danger'):btn('call',icon('PhoneCall')+'打给女儿','action primary'))+resolve:
       (check?'':taken?resolve:btn('take',icon('HandHeart')+'我来处理','action danger'))+btn('call',icon('PhoneCall')+'打给妈妈','action secondary')}
-    <small>模拟求助，不会联系急救或真实联系人。</small></div>`
+    <small>模拟求助可通知已授权的设备，不会联系急救。</small></div>`
 }
 function calling(role){
   const c=s.call, p=role==='parent', outgoing=c.by===role, active=c.phase==='talk'
@@ -480,6 +484,7 @@ function show(name,arg,role,refresh=false){
       <b>04　散步约定</b><p>父母端「我的」可选择出门散步，告诉女儿预计回家的时间。也可以在场景里模拟超时，试试延后约定和到家报平安。</p>
       <b>05　妈妈决定分享什么</b><p>父母端「我的」可以分别暂停画面、位置和健康数据。扫码配对时，子女手机只接收允许分享的演示内容。</p>
       <b>06　两台手机配对</b><p>点顶部「配对」，子女出示配对码，父母扫码同意。核对数字后由子女确认。双方都选择长期绑定，刷新、解锁回到页面或重开后就会自动尝试连接。请用原浏览器并保留站点数据。点「已连接」或「已绑定」可以解除绑定。</p>
+      <b>07　锁屏接收提醒</b><p>点顶部铃铛查看安装方法。先在两台手机上安装安伴，从桌面打开并完成长期绑定，再分别开启本机通知，发送测试通知确认。系统可能延迟或拦截通知。</p>
       <b>07　问声平安</b><p>女儿点「问平安」，妈妈点「我很好」。女儿再点「回个收到」，妈妈就能看到回应时间。妈妈也可以主动报平安。报平安不会结束散步约定。</p>
       <p class="hint">${lan?'当前是局域网房间，关闭服务后数据清空。':pair.role?'配对时以父母手机的记录为准。':canSave?'同一浏览器内保存演示记录。可打开两个标签页分别操作。':'当前浏览器未允许保存，刷新即清空。'}设备、通话、地图和求助均为模拟，不能用于医疗或救援。朗读取决于浏览器的中文语音支持。</p></div>
       ${pair.role?btn('pair','管理配对','action primary'):btn('scene','选择场景','action primary')+btn('reset','重置演示','action secondary')}`
@@ -582,6 +587,7 @@ document.addEventListener('click',e=>{
   if(modal.open) modal.close()
   const command=(type,data={},msg)=>send({type,...data},msg)
   switch(act){
+    case 'mobile':stopSpeech();return mobile.open()
     case 'pair':stopSpeech();return pair.open(role==='child'?'child':view)
     case 'view':return changeView(arg)
     case 'tab':return navigate(role,arg)
@@ -664,6 +670,17 @@ small.addEventListener('change',()=>{
   if(!small.matches && !getView()) view='both'
   render()
 })
+mobile=window.AnbanMobile.create({icon,getState:()=>s,onOpen(kind){
+  if(kind==='test')return mobile.open()
+  mobile.close()
+  if(modal.open)modal.close()
+  if($('#pairing').open)pair.dismiss()
+  const role=pair.role || (view==='child'?'child':'parent')
+  pendingPlan=kind==='reminder' && role==='child' && waiting()
+  if(s.alert || kind!=='reminder')navigate(role,'home')
+  else navigate(role,'plan')
+  if(waiting() && role==='child')toast('等待父母端同步，如遇紧急情况请直接电话确认')
+}})
 pair.init({
   icon,get:()=>s, state:update,
   apply:(action,current)=>send(action,null,current),
@@ -676,6 +693,7 @@ pair.init({
     }
     view=role
     render()
+    mobile.sync()
   },
   start(role,shared,restoring){
     if(modal.open)modal.close()
@@ -685,6 +703,9 @@ pair.init({
     view=role
     if(role==='child')s=shared
     else pair.publish(s)
+    if(pendingPlan && !s.alert && role==='child')tabs.child='plan'
+    pendingPlan=false
+    mobile.sync()
     render()
     topOf(role)
     toast((restoring?'已自动重连':pair.bound?'已长期绑定':'仅本次配对')+'，正在与'+roles[role==='parent'?'child':'parent']+'同步')
@@ -694,6 +715,8 @@ pair.init({
     stopSpeech()
     if(role==='child')s=saved()||localBeforePair||M.create()
     localBeforePair=null
+    pendingPlan=false
+    mobile.sync()
     tabs.parent=tabs.child='home'
     changeView(role)
     topOf(role)
@@ -713,5 +736,6 @@ if(lan){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden) send({type:'TICK'})})
 }
 render()
+mobile.start()
 setInterval(tickDisplay,500)
 })()

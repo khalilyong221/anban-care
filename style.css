@@ -517,3 +517,47 @@ form p.hint,form .action {margin:0}
   .pair-option b {font-size:17px}
   .pair-option small {font-size:13px}
 }
+
+/* Installation and permission settings are local to each device. */
+.mobile-trigger {height:42px;min-width:42px;gap:6px;border-radius:12px;color:var(--teal);font-size:15px;font-weight:650;white-space:nowrap}
+#mobile {width:min(450px,calc(100vw - 24px));padding:22px}
+#mobile [hidden],#mobile .push-info:empty {display:none}
+#mobile .dialog-head {margin-bottom:14px}
+#mobile p {margin:8px 0;font-size:16px;line-height:1.6}
+#mobile a {color:#075f4c;font-weight:700}
+.install-guide {background:#ebf6f0;border-radius:17px;padding:15px 16px;color:#164e42}
+.install-guide strong,.push-head {display:flex;align-items:center;gap:8px;font-size:18px}
+#mobile .install-copy {margin-bottom:0}
+.push-head {margin-top:20px;justify-content:space-between}
+.push-head h3 {margin:0;font-size:20px}
+.push-state {background:#f2f3ee;color:#525f5a;padding:5px 11px;border-radius:20px;font-size:15px;font-weight:600}
+.push-state.active {background:var(--pale);color:var(--teal)}
+#mobile fieldset {padding:0;margin:12px 0;border:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+#mobile label {background:#f5f7f4;display:flex;align-items:center;gap:9px;min-height:50px;border-radius:12px;cursor:pointer;font-size:17px;color:#223831;font-weight:600;padding-left:12px}
+#mobile input {width:21px;height:21px;margin:0;accent-color:var(--teal)}
+#mobile .action {min-height:50px;font-size:18px;margin:12px 0 0;width:100%}
+#mobile [data-mobile=disable] {min-height:46px;color:#a7332d;width:100%;font-weight:600}
+#mobile .push-privacy,#mobile .push-note {font-size:14px;color:#52655e}
+#mobile .push-note {border-top:1px solid var(--line);margin:14px 0 0;padding-top:12px}
+#mobile .push-info {color:#076550;font-weight:550}
+#mobile .push-info.problem {color:#a6342d}
+@media (min-width:850px) and (max-width:1199px){
+  .mobile-trigger span {display:none}
+  .bar {grid-template-columns:auto auto auto;justify-content:space-between}
+}
+@media (max-width:849px){
+  .mobile-trigger {padding:0 6px;gap:4px}
+  .mobile-trigger span {font-size:0}
+  .mobile-trigger span::after {content:'通知';font-size:15px}
+  #top {padding-top:env(safe-area-inset-top)}
+  .shell {height:calc(100dvh - 61px - env(safe-area-inset-top))}
+}
+@media (max-width:480px){
+  .bar:not(.paired) .brand {display:none}
+}
+@media (max-width:370px){
+  .bar .mobile-trigger {padding:0;gap:0}
+  .bar .mobile-trigger span,.paired .brand {display:none}
+  #mobile {padding:16px}
+  #mobile label {gap:6px;font-size:16px;padding-left:8px}
+}

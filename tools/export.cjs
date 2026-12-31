@@ -22,6 +22,7 @@ function inline(file,tag){
 function build(){
   const scripts=[]
   const page=read('index.html')
+    .replace(/<link rel="(?:manifest|apple-touch-icon)" [^>]+>/g,'')
     .replace(/<link rel="stylesheet" href="([^"]+)">/g,(_,file)=>inline(file,'style'))
     .replace(/<script defer src="([^"]+)"><\/script>/g,(_,file)=>{
       scripts.push(inline(file,'script'))

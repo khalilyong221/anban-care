@@ -14,7 +14,11 @@
   <meta property="og:image" content="https://khalilzheng.cn/anban-care/docs/preview.webp">
   <meta name="description" content="妈妈和女儿的双端家庭照护体验。一起安排日程，分享手环数据，演练紧急求助与回应。所有设备与通话均为模拟。">
   <link rel="icon" href="assets/mark.svg">
-  <link rel="stylesheet" href="style.css?v=care2">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="安伴">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="style.css?v=pwa1">
   <script defer src="model.js?v=care2"></script>
   <script defer src="icons.js?v=pair1"></script>
   <script defer src="lan.js"></script>
@@ -28,7 +32,9 @@
   <script defer src="quick.js?v=bind1"></script>
   <script defer src="link.js?v=bind1"></script>
   <script defer src="pair.js?v=bind1"></script>
-  <script defer src="app.js?v=care2"></script>
+  <script defer src="notify.js?v=pwa1"></script>
+  <script defer src="mobile.js?v=pwa1"></script>
+  <script defer src="app.js?v=pwa1"></script>
 </head>
 <body>
   <header id="top"></header>
@@ -36,6 +42,7 @@
   <footer id="foot"></footer>
   <dialog id="overlay" aria-labelledby="modal-title"></dialog>
   <dialog id="pairing" aria-labelledby="pair-title"></dialog>
+  <dialog id="mobile" aria-labelledby="mobile-title"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
