@@ -113,6 +113,18 @@ test('仅接受本项目源和合规推送端点，配置与错误响应不泄�
   assert.equal(r.calls.length,0)
 })
 
+test('父母手机时钟快两分钟时，求助立即发送一次，日程仍按计划等待',async t=>{
+  const r=setup(t),p=device('parent'),c=device('child',p.group)
+  await r.register(p);await r.register(c)
+  const events=['sos','reminder'].map(kind=>({kind,id:kind,at:r.clock.now+120000}))
+  await r.sync(p,1,events)
+  await r.sync(p,2,events)
+  assert.deepEqual(r.calls.map(([endpoint,kind])=>[endpoint,kind]),[[c.subscription.endpoint,'sos']])
+  r.clock.now+=120100
+  await r.tick()
+  assert.deepEqual(r.calls.map(([,kind])=>kind).sort(),['reminder','reminder','sos'])
+})
+
 test('亲属权限隔离，立即推送不重复，子女与家长分类开关独立',async t=>{
   const r=setup(t),p=device('parent'),c=device('child',p.group,['reminder','sos']),outsider=device('child')
   await r.register(c);await r.register(p);await r.register(outsider)

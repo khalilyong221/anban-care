@@ -138,7 +138,11 @@ async function jobsFrom(events,source,now){
     for(const target of targets){
       // A reminder rescheduled at a different time is a new notification.
       const raw=JSON.stringify([source.device,e.id,e.at,e.kind,target])
-      jobs.push(digest(raw).then(hash=>({tag:hash.slice(0,32),target,kind:e.kind,at:e.at})))
+      // SOS is an action, never a scheduled appointment. Use the server's
+      // receipt time for dispatch even if the sender's clock is fast. Keep
+      // the original timestamp in the tag so retries remain idempotent.
+      const at=e.kind==='sos'?Math.min(e.at,now):e.at
+      jobs.push(digest(raw).then(hash=>({tag:hash.slice(0,32),target,kind:e.kind,at})))
     }
   }
   return Promise.all(jobs)
@@ -229,12 +233,12 @@ export function createRelay({send=webPush,clock=Date.now,sleep=ms=>new Promise(r
     const device=await digest(b.key)
     if(path==='/v1/sync'){
       if(!await reconcile(db,b,device,now))return
-      await drain(env,send,now,device)
+      await drain(env,send,clock(),device)
       // A short radar grace period can finish inside the worker. Longer jobs
       // use the external clock or the native scheduled handler.
       if(ctx?.waitUntil){
         const next=await sql(db,`SELECT MIN(due) AS at FROM anban_jobs
-          WHERE source=? AND done=0 AND due>? AND due<=?`,device,clock(),clock()+20000).first()
+          WHERE source=? AND done=0 AND attempts=0 AND due<=?`,device,clock()+20000).first()
         if(next?.at)ctx.waitUntil(sleep(Math.max(0,next.at-clock())+50).then(()=>drain(env,send,clock(),device)))
       }
       return
